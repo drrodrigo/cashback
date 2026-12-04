@@ -13,8 +13,9 @@
 
 | | |
 |---|---|
-| repositório | `drrodrigo/trocoprime` (era `cashback` até 19/11; o GitHub redireciona o nome antigo) |
+| repositório | 🔴 **ainda `drrodrigo/cashback`** (medido em 04/12: a API do GitHub devolve `drrodrigo/cashback`). A troca de nome para `trocoprime` foi pedida em 19/11, mas só ele faz (ver pendências) |
 | ramo | `main` — **não há beta**. O que está em `main` é o que está no ar |
+| aplicativo | **https://cashback-snowy.vercel.app/app** (com o banco) e **https://cashback-snowy.vercel.app/beta** (demonstração com contas de teste, senha `123456`) |
 | no ar | **https://cashback-snowy.vercel.app** (projeto da Vercel `trocoprime`) |
 | pelo Clube | **https://www.clubeprime.com.br/cashback** — repasse de 3 regras no `vercel.json` do Clube |
 | banco | projeto `ymszgqpgxtprkqxjhtwb`, gaveta `cash` + fronteira `public.cash_*` |
@@ -125,16 +126,60 @@ não tinha a mesma ordem. Depois de aplicar migration fora de ordem, é a única
    que atender e o mapa abre vazio.
 4. **Contador e advogado antes do primeiro depósito** (pendência aberta desde 06/09, na passagem
    de 19/11): o depósito entra como valor de terceiro em custódia, não como receita.
+5. **Mandar "roda" na conversa do Mapps** para a marca Troco Prime entrar nos pinos (ver "O que
+   a conversa do Troco Prime combinou").
+6. **Dar o OK do banco na conversa do QR Bio** para a ponte `qrbio_troco_lojas` passar a ler as
+   duas regras (`cash_lojas_da_rede_com_regras`); até lá, o "Onde usar" do QR Bio mostra só o troco.
+7. **A mensalidade da loja:** quanto, e se a taxa do Pix entra nela. Ele, 20/11: *"a gente vai
+   cobrar uma mensalidade (...) essa mensalidade ela pode ser embutida, essa taxa aí"*.
+8. **O canal do aviso de vencimento** (push do QR Bio, WhatsApp ou e-mail): sem a escolha dele, a
+   pendência técnica 11 não anda.
+9. **Trocar o nome do repositório** no GitHub: `drrodrigo/cashback` → `drrodrigo/trocoprime`
+   (Settings → Repository name → Rename). Daqui não dá: o proxy recusa mudar configuração do
+   repositório.
+10. **Os pontos fixos por produto** (o "10% + 5 pontos"): regra nova, desenhar com ele antes.
 
 ### Técnicas (de quem pegar)
 
-5. **O aviso de 7 e 2 dias do vencimento não existe.** É uma das quatro travas do prazo
+11. **O aviso de 7 e 2 dias do vencimento não existe.** É uma das quatro travas do prazo
    combinadas com ele; as outras três estão de pé. O vencimento já roda sozinho (07:11), mas
    ninguém avisa a pessoa antes.
-6. **A barra de baixo do Clube não é montada por teste.** O conserto do `externo`/`saiDoRoteador`
+12. **A barra de baixo do Clube não é montada por teste.** O conserto do `externo`/`saiDoRoteador`
    (08/11) está de pé e a regra mora num lugar só (`oRoteadorLeva`), mas se alguém apagar a
    chamada dentro da barra nenhum teste pega — não há ferramenta de montar componente no
    `clubeprime`, e instalar uma é decisão dele.
+
+## O que a conversa do Troco Prime combinou (19/11 a 22/11)
+
+> Acrescentado em 04/12 pela conversa "Troco Prime" (a que fez a carteirinha, a logo, a recarga e o
+> cadastro), com o que não estava no documento acima. O detalhe de cada peça está no `CLAUDE.md`.
+
+- **Autorização dele:** *"você está autorizado a fazer tudo (...) Quanto menos autorização me pedir,
+  melhor"* e, em 22/11, *"faça o que não depende de mim"*. Continua com ele: gasto novo, DNS, e
+  decisão de produto que mude outro sistema.
+- **A logo** é o "T de retorno" (o T verde com a seta laranja), escolhida por ele em 19/11 entre 4
+  do ChatGPT. Os arquivos estão em `public/` e os originais em `docs/marca/`. Para gráfica e
+  placa, pedir a ele a versão em vetor (SVG): a que existe é imagem.
+- **A recarga por Pix** é no automático, pelo Mercado Pago, na conta da casa (o mesmo token do
+  Catálogo e do Mapps). A loja recebe o crédito CHEIO, e a taxa fica com a casa (decisão dele,
+  20/11). A taxa exata só se sabe no primeiro Pix de verdade: o `/admin` mostra, em "Recargas
+  por Pix", quanto o Mercado Pago cobrou (a página oficial diz 0,99%). As duas funções de borda
+  (`troco-recarga` e `troco-pix-webhook`) estão publicadas e ligadas; o aviso falso de pagamento
+  foi testado e não credita.
+- **O cadastro da loja:** aprovar no `/admin` exige entrar com a **conta de administrador do
+  Clube**, que é a dele (em 22/11, 1 dos 5 administradores da casa). Aprovada, a loja vira
+  parceira ATIVA do Clube Prime (aparece no Clube) e o balcão dela lê a carteirinha. Uma
+  aprovação real foi testada na produção dentro de um bloco desfeito: deu certo e não deixou nada.
+- **O mapa:** pedido feito à conversa do **Mapps** em 22/11 (a marca "Troco Prime" nos pinos, ao
+  lado de Clube Prime e Ofertas Prime, e um filtro na URL do mapa). O Mapps anotou como
+  **"Anotado (4)"** e só faz quando ele mandar **"roda"** lá. Ele mediu: só a loja do Catálogo
+  tem elo direto com o pino; as outras serão casadas por nome, cidade e UF. Quando o Mapps
+  mandar a URL do filtro, falta pôr a porta **"Mapa"** no aplicativo (embutindo o Mapps).
+- **O QR Bio** pediu e recebeu `public.cash_lojas_da_rede_com_regras` (0024). A tela de lá já usa
+  a frase combinada ("10% de desconto + 10% de troco" / "10% de troco"); a ponte de lá passa a
+  ler a função nova quando ele der o OK do banco **na conversa do QR Bio**.
+- **O `/beta`** é onde ele testa e pede mudança. Contas de teste: Ana e Bruno (clientes), Ótica e
+  Padaria (lojas), Sorveteria Nova (ainda não é loja: faz o cadastro) e Administração.
 
 ## Para continuar
 
