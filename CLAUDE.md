@@ -1,5 +1,9 @@
 # CLAUDE.md — Troco Prime
 
+> **Começando aqui? Leia a passagem:**
+> [`docs/2026-12-04-passagem-troco-prime.md`](docs/2026-12-04-passagem-troco-prime.md) — onde o
+> sistema parou em 04/12, medido (o site, o banco, as travas e as pendências dele).
+
 > **Este repositório nasceu em 08/11/2026**, por `git subtree split` da pasta `cash/` do
 > [`drrodrigo/catologoonline`](https://github.com/drrodrigo/catologoonline), guardando os 10
 > commits de história. O motivo foi dele: *"eu quero separado do catálogo pq tá aumentando meu
