@@ -1,0 +1,466 @@
+/* ---------------------------------------------------------------------------
+   O SITE do Troco Prime (06/12): a página de apresentação do trocoprime.com.br.
+
+   A ideia central é o CUPOM DO CAIXA: todo brasileiro conhece a linha "TROCO" no
+   fim do cupom. Aqui ela vira "+10 de troco". O laranja da seta da logo só pinta
+   valor de troco -- quem vê laranja na página sabe que é troco. A letra de máquina
+   (Plex Mono) só aparece dentro do cupom.
+   --------------------------------------------------------------------------- */
+
+:root {
+  color-scheme: light;
+  --verde: #056e68;
+  --verde-fundo: #04524d;
+  --verde-claro: #d9ebe8;
+  --laranja: #f45f06;
+  --laranja-texto: #c24a00;
+  --papel: #f2f7f6;
+  --cupom: #ffffff;
+  --tinta: #12201f;
+  --tinta-suave: #4f6260;
+  --linha: #c9dbd8;
+
+  --letra: 'Archivo', 'Helvetica Neue', Arial, sans-serif;
+  --maquina: 'IBM Plex Mono', ui-monospace, Menlo, monospace;
+  --largura: 1120px;
+}
+
+* { box-sizing: border-box; }
+
+html { scroll-behavior: smooth; }
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+}
+
+body {
+  margin: 0;
+  background: var(--papel);
+  color: var(--tinta);
+  font-family: var(--letra);
+  font-size: 17px;
+  line-height: 1.55;
+  -webkit-font-smoothing: antialiased;
+}
+
+a { color: var(--verde); }
+
+:focus-visible {
+  outline: 3px solid var(--laranja);
+  outline-offset: 3px;
+  border-radius: 4px;
+}
+
+h1, h2, h3 {
+  font-stretch: 112%;
+  line-height: 1.08;
+  letter-spacing: -0.01em;
+  margin: 0;
+}
+
+.pular {
+  position: absolute;
+  left: 12px;
+  top: -60px;
+  background: var(--verde);
+  color: #fff;
+  padding: 10px 14px;
+  border-radius: 8px;
+  z-index: 10;
+}
+.pular:focus { top: 12px; }
+
+/* --- o topo --------------------------------------------------------------- */
+
+.cabeca {
+  max-width: var(--largura);
+  margin: 0 auto;
+  padding: 18px 24px;
+  display: flex;
+  align-items: center;
+  gap: 28px;
+}
+.cabeca-marca { display: inline-flex; }
+.cabeca-marca img { display: block; height: 45px; width: auto; }
+.cabeca-nav { display: flex; gap: 24px; margin-left: auto; }
+.cabeca-nav a {
+  color: var(--tinta);
+  text-decoration: none;
+  font-weight: 600;
+  font-size: 15px;
+}
+.cabeca-nav a:hover { color: var(--verde); text-decoration: underline; text-underline-offset: 4px; }
+
+@media (max-width: 760px) {
+  .cabeca-nav { display: none; }
+  .cabeca .botao-pequeno { margin-left: auto; }
+}
+
+/* --- botões --------------------------------------------------------------- */
+
+.botao {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 52px;
+  padding: 0 24px;
+  border-radius: 999px;
+  background: var(--verde);
+  color: #fff;
+  font-weight: 700;
+  font-size: 17px;
+  text-decoration: none;
+  border: 2px solid var(--verde);
+}
+.botao:hover { background: var(--verde-fundo); border-color: var(--verde-fundo); }
+.botao-pequeno { min-height: 42px; padding: 0 20px; font-size: 15px; }
+.botao-contorno { background: transparent; color: var(--verde); }
+.botao-contorno:hover { background: var(--verde-claro); color: var(--verde-fundo); border-color: var(--verde-fundo); }
+.botao-claro { background: #fff; color: var(--verde-fundo); border-color: #fff; }
+.botao-claro:hover { background: var(--verde-claro); border-color: var(--verde-claro); }
+
+.acoes { display: flex; flex-wrap: wrap; gap: 12px; }
+
+/* --- a abertura ----------------------------------------------------------- */
+
+.abertura {
+  max-width: var(--largura);
+  margin: 0 auto;
+  padding: 48px 24px 88px;
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
+  gap: 56px;
+  align-items: center;
+}
+
+.abertura h1 {
+  font-size: clamp(44px, 7.2vw, 84px);
+  font-weight: 850;
+  font-stretch: 118%;
+  line-height: 0.98;
+  letter-spacing: -0.025em;
+  color: var(--verde-fundo);
+  max-width: 11ch;
+}
+
+.abertura-sub {
+  font-size: 20px;
+  line-height: 1.5;
+  color: var(--tinta);
+  max-width: 34em;
+  margin: 28px 0 32px;
+}
+
+.abertura-nota {
+  margin: 20px 0 0;
+  font-size: 15px;
+  color: var(--tinta-suave);
+  max-width: 34em;
+}
+
+/* --- o cupom (o elemento que fica na memória) ------------------------------ */
+
+.abertura-cupom {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  /* a sombra mora aqui, e não no cupom: o cupom é recortado enquanto sai da fenda, e a sombra dele sairia cortada */
+  filter: drop-shadow(0 14px 22px rgba(4, 82, 77, 0.16));
+}
+
+/* a fenda da maquininha, de onde o cupom sai */
+.fenda {
+  width: min(100%, 380px);
+  height: 14px;
+  border-radius: 7px;
+  background: var(--tinta);
+  position: relative;
+  z-index: 2;
+}
+
+.cupom {
+  --dente: 9px;
+  position: relative;
+  background: var(--cupom);
+  font-family: var(--maquina);
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--tinta);
+  padding: 22px 22px 30px;
+}
+/* a borda serrilhada de baixo, de papel rasgado */
+.cupom::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: calc(var(--dente) * -1);
+  height: var(--dente);
+  background:
+    linear-gradient(-45deg, transparent calc(var(--dente) - 0.5px), var(--cupom) var(--dente)) 0 0 / calc(var(--dente) * 2) 100%,
+    linear-gradient(45deg, transparent calc(var(--dente) - 0.5px), var(--cupom) var(--dente)) 0 0 / calc(var(--dente) * 2) 100%;
+}
+
+.cupom-grande {
+  width: min(calc(100% - 28px), 340px);
+  margin-top: -7px;
+  transform-origin: top center;
+  animation: imprimir 1.5s cubic-bezier(0.2, 0.7, 0.2, 1) 0.25s both;
+}
+.cupom-grande .cupom-troco {
+  animation: acender 0.6s ease-out 1.6s both;
+}
+
+@keyframes imprimir {
+  from { clip-path: inset(0 0 100% 0); transform: translateY(-36px); }
+  to { clip-path: inset(0 0 calc(var(--dente) * -1) 0); transform: translateY(0); }
+}
+@keyframes acender {
+  from { background: #fff1e8; box-shadow: 0 0 0 6px rgba(244, 95, 6, 0.18); }
+  to { background: transparent; box-shadow: 0 0 0 0 rgba(244, 95, 6, 0); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .cupom-grande, .cupom-grande .cupom-troco { animation: none; }
+}
+
+.cupom p { margin: 0; }
+.cupom hr {
+  border: 0;
+  border-top: 1.5px dashed var(--linha);
+  margin: 12px 0;
+}
+.cupom-loja { font-weight: 600; text-align: center; letter-spacing: 0.04em; }
+.cupom-linha-fina { color: var(--tinta-suave); font-size: 12.5px; text-align: center; }
+.cupom-item { display: flex; justify-content: space-between; gap: 12px; }
+.cupom-total { font-weight: 600; }
+
+.cupom-troco {
+  margin: 14px -10px 0;
+  padding: 10px;
+  border-radius: 6px;
+  border: 1.5px dashed var(--laranja);
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 10px;
+  color: var(--laranja-texto);
+}
+.cupom-troco strong {
+  font-family: var(--letra);
+  font-stretch: 112%;
+  font-weight: 800;
+  font-size: 22px;
+  color: var(--laranja);
+  white-space: nowrap;
+}
+
+.cupom-saldo { margin-top: 16px; }
+.cupom-saldo .cupom-linha-fina { text-align: left; margin-top: 6px; }
+
+.medidor {
+  height: 10px;
+  border-radius: 5px;
+  background: var(--verde-claro);
+  margin-top: 6px;
+  overflow: hidden;
+}
+.medidor span { display: block; height: 100%; background: var(--verde); border-radius: 5px; }
+
+/* --- como funciona -------------------------------------------------------- */
+
+.passos {
+  max-width: var(--largura);
+  margin: 0 auto;
+  padding: 24px 24px 96px;
+}
+.passos h2, .duvidas h2 {
+  font-size: clamp(32px, 4.4vw, 48px);
+  font-weight: 800;
+  color: var(--verde-fundo);
+}
+
+.passos-lista {
+  list-style: none;
+  counter-reset: passo;
+  margin: 40px 0 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0;
+  border-top: 2px solid var(--verde);
+}
+.passos-lista li {
+  counter-increment: passo;
+  position: relative;
+  padding: 28px 28px 0 0;
+}
+.passos-lista li + li { padding-left: 28px; border-left: 1px solid var(--linha); }
+.passos-lista li::before {
+  content: counter(passo);
+  position: absolute;
+  top: 24px;
+  right: 28px;
+  font-stretch: 125%;
+  font-weight: 900;
+  font-size: 56px;
+  line-height: 1;
+  color: var(--verde-claro);
+}
+.passos-lista h3 { font-size: 22px; font-weight: 750; margin: 18px 0 8px; }
+.passos-lista p { margin: 0; color: var(--tinta-suave); max-width: 30em; }
+
+.icone {
+  width: 48px;
+  height: 48px;
+  fill: none;
+  stroke: var(--verde);
+  stroke-width: 2.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.icone .icone-cheio { stroke: var(--laranja); stroke-width: 4; }
+
+@media (max-width: 820px) {
+  .passos-lista { grid-template-columns: 1fr; }
+  .passos-lista li, .passos-lista li + li {
+    padding: 24px 0;
+    border-left: 0;
+    border-bottom: 1px solid var(--linha);
+  }
+  .passos-lista li::before { right: 0; }
+}
+
+/* --- para lojas ----------------------------------------------------------- */
+
+.lojas {
+  background: var(--verde-fundo);
+  color: #eaf4f2;
+}
+.lojas-dentro {
+  max-width: var(--largura);
+  margin: 0 auto;
+  padding: 88px 24px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 64px;
+  align-items: start;
+}
+.lojas h2 {
+  font-size: clamp(32px, 4.4vw, 48px);
+  font-weight: 800;
+  color: #fff;
+}
+.lojas-sub { font-size: 19px; margin: 18px 0 28px; max-width: 32em; }
+.lojas-lista { list-style: none; margin: 0 0 32px; padding: 0; }
+.lojas-lista li {
+  padding: 14px 0 14px 22px;
+  border-top: 1px solid rgba(255, 255, 255, 0.16);
+  position: relative;
+  max-width: 34em;
+}
+.lojas-lista li::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 23px;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--laranja);
+}
+.lojas-lista strong { color: #fff; }
+
+.lojas-formas h3 { font-size: 22px; font-weight: 750; color: #fff; margin-bottom: 20px; }
+.formas { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; }
+.forma { margin: 0; }
+.forma .cupom { --cupom: #fbfdfc; font-size: 13px; padding: 16px 16px 22px; filter: drop-shadow(0 10px 16px rgba(0, 0, 0, 0.18)); }
+.forma .cupom-troco { margin: 12px -6px 0; padding: 8px 8px; flex-direction: column; gap: 2px; }
+.forma .cupom-troco strong { font-size: 20px; }
+.forma figcaption { margin-top: 22px; font-size: 15px; line-height: 1.5; }
+.forma figcaption strong { color: #fff; }
+
+@media (max-width: 900px) {
+  .lojas-dentro { grid-template-columns: 1fr; gap: 48px; padding: 72px 24px; }
+}
+@media (max-width: 420px) {
+  .formas { grid-template-columns: 1fr; }
+}
+
+/* --- dúvidas -------------------------------------------------------------- */
+
+.duvidas {
+  max-width: var(--largura);
+  margin: 0 auto;
+  padding: 96px 24px 72px;
+}
+.duvidas h2 { margin-bottom: 28px; }
+.duvidas details { border-top: 1px solid var(--linha); max-width: 760px; }
+.duvidas details:last-of-type { border-bottom: 1px solid var(--linha); }
+.duvidas summary {
+  cursor: pointer;
+  list-style: none;
+  padding: 20px 40px 20px 0;
+  font-weight: 700;
+  font-size: 19px;
+  position: relative;
+}
+.duvidas summary::-webkit-details-marker { display: none; }
+.duvidas summary::after {
+  content: '+';
+  position: absolute;
+  right: 4px;
+  top: 14px;
+  font-size: 28px;
+  font-weight: 400;
+  color: var(--verde);
+  transition: transform 0.2s ease;
+}
+.duvidas details[open] summary::after { transform: rotate(45deg); }
+.duvidas details p { margin: 0 0 22px; color: var(--tinta-suave); max-width: 38em; }
+@media (prefers-reduced-motion: reduce) {
+  .duvidas summary::after { transition: none; }
+}
+
+/* --- o fim ---------------------------------------------------------------- */
+
+.fim {
+  max-width: var(--largura);
+  margin: 0 auto;
+  padding: 40px 24px 96px;
+}
+.fim h2 {
+  font-size: clamp(30px, 4vw, 44px);
+  font-weight: 800;
+  color: var(--verde-fundo);
+  max-width: 18ch;
+  margin-bottom: 28px;
+}
+
+.rodape {
+  border-top: 1px solid var(--linha);
+  max-width: var(--largura);
+  margin: 0 auto;
+  padding: 28px 24px 40px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 16px 32px;
+  font-size: 14px;
+  color: var(--tinta-suave);
+}
+.rodape img { height: 38px; width: auto; }
+.rodape nav { display: flex; flex-wrap: wrap; gap: 20px; }
+.rodape nav a { color: var(--tinta); font-weight: 600; text-decoration: none; }
+.rodape nav a:hover { text-decoration: underline; }
+.rodape-assinatura { margin: 0 0 0 auto; }
+.rodape-assinatura a { color: inherit; }
+@media (max-width: 760px) {
+  .rodape-assinatura { margin-left: 0; width: 100%; }
+}
+
+/* --- celular -------------------------------------------------------------- */
+
+@media (max-width: 860px) {
+  .abertura { grid-template-columns: 1fr; gap: 48px; padding: 24px 24px 72px; }
+  .abertura-sub { font-size: 18px; }
+}

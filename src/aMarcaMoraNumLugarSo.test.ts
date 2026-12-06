@@ -8,6 +8,7 @@ import { MARCA } from './marca'
 import paginaDaConta from '../index.html?raw'
 import paginaDoBalcao from '../balcao.html?raw'
 import paginaDaDemonstracao from '../demonstracao.html?raw'
+import paginaDoSite from '../site.html?raw'
 
 // Os arquivos lidos pelo próprio Vite (o projeto não tem os tipos do Node, e o build confere os testes também).
 const FONTES = import.meta.glob<string>('./**/*.ts', { query: '?raw', import: 'default', eager: true })
@@ -61,7 +62,7 @@ describe('o nome dos pontos mora em src/marca.ts', () => {
   })
 
   it('os títulos das páginas usam o nome novo', () => {
-    for (const pagina of [paginaDaConta, paginaDoBalcao, paginaDaDemonstracao]) {
+    for (const pagina of [paginaDaConta, paginaDoBalcao, paginaDaDemonstracao, paginaDoSite]) {
       expect(pagina).toMatch(/<title>Troco Prime — /)
     }
   })
