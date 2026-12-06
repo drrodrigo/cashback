@@ -265,7 +265,13 @@ Ele, em 06/12, depois de apontar o domínio: *"vc ja pode criar o site"*. A pág
   **30 dias**. A trava `src/site/site.test.ts` (falsificada) reprova o site que ficar diferente de `CONFIG_PADRAO` e de
   `RECARGA_MINIMA`, o desvio da raiz sem o domínio e o `/inicio` depois do "pega tudo". A imagem do link
   compartilhado (`public/og-troco-prime.png`, 1200×630) também tem o "juntou 30": mudou o gatilho, refaça a imagem.
-- Botões: **Entrar na minha conta** → `/app#cliente`; **Quero ser loja** → `/app#loja` (as portas da casca).
+- 🔴 **O cliente se cadastra no QR Bio** (ele, 06/12): o QR Bio é o **cadastro principal** (o perfil digital, com nome e
+  o resto), e a conta de troco fica **dentro dele**, ao lado da carteirinha do Clube (*"jogou para a direita, ficaria
+  junto com o Clube Prime e o QR Bio"*). Quem cria o QR Bio entra de graça no Clube Prime. O **BipeChat**, que também
+  vai trabalhar com o Troco Prime, fica só com o número e a ligação ao QR Bio. No site: **Quero me cadastrar para
+  ganhar** → `https://www.qrbio.com.br/cadastro`; **Entrar** → `https://www.qrbio.com.br/entrar`; **Quero ser loja** →
+  `/app#loja` (a loja continua no aplicativo do Troco Prime). A ponte do QR Bio (`public.qrbio_troco*`: ver, ativar,
+  liberar, confirmar e lojas) está no banco desde 19/11; a tela de lá é da conversa do QR Bio.
 - Rodapé da casa: *Desenvolvido por Soluções da Web · QR Único Ltda · CNPJ 43.115.644/0001-38*.
 - **Pedido a ele em 06/12** (prompt para o ChatGPT): a logo deitada em 2400 px (a de hoje tem 336 px e borra em tela
   grande), a mesma logo para fundo verde e uma ilustração do balcão para o topo do site. Quando chegarem, entram no
