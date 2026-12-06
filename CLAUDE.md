@@ -83,7 +83,7 @@ arquivos na ordem e a produção não tinha a mesma ordem.
 
 ```bash
 npm install                 # na 1a vez precisa de --legacy-peer-deps (ver vitest.config.ts)
-npm test                    # 246 testes (o motor, as telas, o /app e o /beta, a carteirinha, a logo, a recarga, o cadastro, as travas)
+npm test                    # 256 testes (o motor, as telas, o /app e o /beta, a carteirinha, a logo, a recarga, o cadastro, o site, as travas)
 npm run build               # com as VITE_*; sem elas o `assets/dados-*.js` sai com 2,8 kB
                             # em vez de 219 kB (olhe ESSE arquivo, não o index-*.js)
 npm run dev
@@ -243,6 +243,28 @@ migração de dado de gente:
    Catálogo ou pelo QR Único não tem `clube_parceiro_id`: o balcão dela dá `loja_sem_carteirinha` (desde 19/11 com frase
    de gente). Medido: 45 parceiros no Clube, 9 ativos, 4 com dono. Conserto depende do Clube (`drrodrigo/clubeprime`):
    ou a loja do Troco Prime vira parceira do Clube ao ser vinculada, ou o Clube dá uma leitura para a loja do Troco Prime.
+
+## O site: `trocoprime.com.br` → `/inicio` (06/12)
+
+Ele, em 06/12, depois de apontar o domínio: *"vc ja pode criar o site"*. A página de apresentação é o `site.html`
+(estilo em `src/site/site.css`), servida em **`/inicio`**: https://cashback-snowy.vercel.app/inicio.
+
+- 🔴 **A raiz deste projeto continua sendo a CONTA** (`index.html`), porque é ela que o `/cashback` do Clube repassa. Só no
+  domínio novo a raiz vai para o site: um **desvio** (`redirects` do `vercel.json`, com `has` de `host`) manda
+  `www.trocoprime.com.br/` e `trocoprime.com.br/` para `/inicio`. Desvio, e não repasse (`rewrites`), porque na Vercel o
+  arquivo que existe (`/` = `index.html`) ganha do repasse; o desvio vem antes. As outras portas (`/app`, `/balcao`,
+  `/admin`, `/beta`) funcionam no domínio novo como estão.
+- **A ideia do desenho é o cupom do caixa**: a linha "troco" do fim do cupom vira "+10 de troco". O laranja só pinta
+  valor de troco. O cupom "sai impresso" ao abrir (respeita `prefers-reduced-motion`).
+- O texto é HTML parado (o Google lê), então os números estão escritos à mão: **30**, **R$ 100**, **1 ano** e
+  **30 dias**. A trava `src/site/site.test.ts` (falsificada) reprova o site que ficar diferente de `CONFIG_PADRAO` e de
+  `RECARGA_MINIMA`, o desvio da raiz sem o domínio e o `/inicio` depois do "pega tudo". A imagem do link
+  compartilhado (`public/og-troco-prime.png`, 1200×630) também tem o "juntou 30": mudou o gatilho, refaça a imagem.
+- Botões: **Entrar na minha conta** → `/app#cliente`; **Quero ser loja** → `/app#loja` (as portas da casca).
+- Rodapé da casa: *Desenvolvido por Soluções da Web · QR Único Ltda · CNPJ 43.115.644/0001-38*.
+- **Pedido a ele em 06/12** (prompt para o ChatGPT): a logo deitada em 2400 px (a de hoje tem 336 px e borra em tela
+  grande), a mesma logo para fundo verde e uma ilustração do balcão para o topo do site. Quando chegarem, entram no
+  topo (`.abertura`) e no rodapé.
 
 ## O aplicativo: `/app` e `/beta` (19/11)
 

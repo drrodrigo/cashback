@@ -36,6 +36,9 @@ export default defineConfig({
         app: resolve(__dirname, 'app.html'),
         // O aplicativo em DEMONSTRAÇÃO, para ele testar sem encostar em dinheiro de ninguém.
         beta: resolve(__dirname, 'beta.html'),
+        // O SITE (06/12): a página de apresentação do trocoprime.com.br, servida em /inicio. O domínio manda a raiz para
+        // lá (`vercel.json`); a raiz deste projeto continua sendo a CONTA, porque é ela que o /cashback do Clube repassa.
+        site: resolve(__dirname, 'site.html'),
       },
     },
   },

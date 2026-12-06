@@ -11,6 +11,7 @@ import paginaDoAdmin from '../admin.html?raw'
 import paginaDoApp from '../app.html?raw'
 import paginaDoBeta from '../beta.html?raw'
 import paginaDaDemonstracao from '../demonstracao.html?raw'
+import paginaDoSite from '../site.html?raw'
 import manifesto from '../public/manifest.webmanifest?raw'
 
 const PAGINAS: Record<string, string> = {
@@ -20,6 +21,7 @@ const PAGINAS: Record<string, string> = {
   'app.html': paginaDoApp,
   'beta.html': paginaDoBeta,
   'demonstracao.html': paginaDaDemonstracao,
+  'site.html': paginaDoSite,
 }
 
 const PUBLICOS = import.meta.glob('../public/*', { query: '?url', import: 'default', eager: true })

@@ -1,0 +1,113 @@
+// O SITE DO trocoprime.com.br (06/12). Três travas:
+//
+// 1. A raiz só vai para o site NO DOMÍNIO NOVO. A raiz deste projeto é a CONTA da pessoa, e é ela que o /cashback do
+//    Clube Prime repassa (`cashback-snowy.vercel.app`). Um desvio da raiz sem a condição do domínio troca a conta pelo
+//    site dentro do Clube, sem erro nenhum na tela.
+// 2. O /inicio vem ANTES do "pega tudo" (`/(.*)` → conta). Depois dele, nunca é alcançado.
+// 3. Os números que o site escreve são os das regras: regra que mora em dois lugares muda nos DOIS. Mudou o gatilho, a
+//    recarga mínima ou um prazo, este teste fica vermelho até o texto do site mudar junto.
+//
+// Falsificada em 06/12: tirar o `has` do primeiro desvio, pôr o /inicio depois do `/(.*)` e trocar o gatilho para 40
+// deixam, cada um, o seu teste vermelho.
+import { describe, expect, it } from 'vitest'
+import site from '../../site.html?raw'
+import vercelBruto from '../../vercel.json?raw'
+import { CONFIG_PADRAO } from '../nucleo/livro'
+import { RECARGA_MINIMA } from '../recarga/estado'
+import { rotaDoEndereco } from '../app/casca'
+
+interface Regra {
+  source: string
+  destination: string
+  has?: { type: string; value: string }[]
+}
+const vercel = JSON.parse(vercelBruto) as { redirects?: Regra[]; rewrites: Regra[] }
+
+const DOMINIOS = ['www.trocoprime.com.br', 'trocoprime.com.br']
+const PUBLICOS = import.meta.glob('../../public/*', { query: '?url', import: 'default', eager: true })
+
+/** Os desvios da raiz que valeriam para um endereço (sem `has`, valem para todos). */
+export function desviosDaRaizPara(regras: Regra[], host: string): Regra[] {
+  return regras.filter((r) => r.source === '/' && (!r.has || r.has.some((h) => h.type === 'host' && h.value === host)))
+}
+
+/** Para onde o endereço vai pelos repasses, na ordem (o primeiro que casa ganha). */
+export function repasseDe(regras: Regra[], caminho: string): string | null {
+  for (const r of regras) {
+    const padrao = new RegExp(`^${r.source.replace('(.*)', '.*')}$`)
+    if (padrao.test(caminho)) return r.destination
+  }
+  return null
+}
+
+describe('o site do trocoprime.com.br', () => {
+  it('a raiz vai para o site no domínio novo, e só nele', () => {
+    const desvios = vercel.redirects ?? []
+    for (const host of DOMINIOS) {
+      const d = desviosDaRaizPara(desvios, host)
+      expect(d, host).toHaveLength(1)
+      expect(d[0].destination, host).toMatch(/\/inicio$/)
+    }
+    // a raiz do projeto, que o /cashback do Clube repassa, continua sendo a conta
+    expect(desviosDaRaizPara(desvios, 'cashback-snowy.vercel.app')).toEqual([])
+  })
+
+  it('a trava da raiz pega o desvio sem domínio (falsificada)', () => {
+    const semDominio: Regra[] = [{ source: '/', destination: '/inicio' }]
+    expect(desviosDaRaizPara(semDominio, 'cashback-snowy.vercel.app')).toHaveLength(1)
+  })
+
+  it('o /inicio abre o site, e a raiz e o resto continuam na conta', () => {
+    expect(repasseDe(vercel.rewrites, '/inicio')).toBe('/site.html')
+    expect(repasseDe(vercel.rewrites, '/qualquer-coisa')).toBe('/index.html')
+    expect(repasseDe(vercel.rewrites, '/app')).toBe('/app.html')
+  })
+
+  it('a trava da ordem pega o /inicio depois do "pega tudo" (falsificada)', () => {
+    const foraDeOrdem: Regra[] = [
+      { source: '/(.*)', destination: '/index.html' },
+      { source: '/inicio', destination: '/site.html' },
+    ]
+    expect(repasseDe(foraDeOrdem, '/inicio')).toBe('/index.html')
+  })
+
+  it('os botões levam às portas que o aplicativo conhece', () => {
+    const portas = [...site.matchAll(/href="\/app#(\w+)"/g)].map((m) => m[1])
+    expect(portas).toContain('cliente')
+    expect(portas).toContain('loja')
+    for (const p of portas) expect(rotaDoEndereco(`#${p}`), p).toBe(p)
+  })
+
+  it('os números do site são os das regras', () => {
+    expect(CONFIG_PADRAO.gatilho).toBe(30)
+    expect(site).toContain(`Juntou ${CONFIG_PADRAO.gatilho}, gasta em`)
+    expect(site).toContain(`Quando juntar ${CONFIG_PADRAO.gatilho} de troco.`)
+    expect(RECARGA_MINIMA).toBe(100)
+    expect(site).toContain(`Crédito por Pix, a partir de R$ ${RECARGA_MINIMA}.`)
+    expect(CONFIG_PADRAO.prazoAcumuloDias).toBe(365)
+    expect(site).toContain('O que está juntando vale por 1 ano.')
+    expect(CONFIG_PADRAO.prazoGastoDias).toBe(30)
+    expect(site).toContain(`O que você liberou vale ${CONFIG_PADRAO.prazoGastoDias} dias`)
+    // sem o dobro (0023): o exemplo do cupom é o percentual da loja, e nada mais
+    expect(CONFIG_PADRAO.multiplicadorPresencial).toBe(1)
+  })
+
+  it('fala "troco" e "pontos", nunca "cashback", "moeda" ou "meio de pagamento"', () => {
+    const texto = site.replace(/<[^>]+>/g, ' ')
+    expect(texto).not.toMatch(/cashback/i)
+    expect(texto).not.toMatch(/\bmoeda\b/i)
+    expect(texto).not.toMatch(/meio de pagamento/i)
+  })
+
+  it('a imagem do link compartilhado (WhatsApp) existe e tem o tamanho que o site declara', () => {
+    expect(site).toContain('content="https://www.trocoprime.com.br/og-troco-prime.png"')
+    expect(Object.keys(PUBLICOS)).toContain('../../public/og-troco-prime.png')
+    expect(site).toContain('og:image:width" content="1200"')
+    expect(site).toContain('og:image:height" content="630"')
+  })
+
+  it('tem a assinatura da casa no rodapé', () => {
+    expect(site).toContain('Desenvolvido por <a href="https://www.solucoesdaweb.com.br">Soluções da Web</a> · QR Único Ltda · CNPJ')
+    expect(site).toContain('43.115.644/0001-38')
+  })
+})

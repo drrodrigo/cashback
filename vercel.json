@@ -2,11 +2,16 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "buildCommand": "npm run build",
   "outputDirectory": "dist",
+  "redirects": [
+    { "source": "/", "has": [{ "type": "host", "value": "www.trocoprime.com.br" }], "destination": "/inicio", "permanent": false },
+    { "source": "/", "has": [{ "type": "host", "value": "trocoprime.com.br" }], "destination": "https://www.trocoprime.com.br/inicio", "permanent": false }
+  ],
   "rewrites": [
     { "source": "/admin", "destination": "/admin.html" },
     { "source": "/app", "destination": "/app.html" },
     { "source": "/beta", "destination": "/beta.html" },
     { "source": "/balcao", "destination": "/balcao.html" },
+    { "source": "/inicio", "destination": "/site.html" },
     { "source": "/(.*)", "destination": "/index.html" }
   ],
   "headers": [
