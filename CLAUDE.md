@@ -9,9 +9,10 @@
 > commits de história. O motivo foi dele: *"eu quero separado do catálogo pq tá aumentando meu
 > custo que toda vez que atualiza um atualiza o outro e eu pago mais caro"*.
 >
-> **Em 19/11 virou `drrodrigo/trocoprime`** (antes `drrodrigo/cashback`; o GitHub redireciona o nome antigo), a pedido
-> dele: *"troca o cashback para ele e vamos começar a vida nova"*. O projeto da Vercel virou `trocoprime`, e o site é
-> **trocoprime.com.br**. Os nomes internos do banco (`cash.*`, `public.cash_*`) ficam como estão.
+> **Em 19/11 ele pediu a vida nova** (*"troca o cashback para ele e vamos começar a vida nova"*): o projeto da Vercel
+> virou `trocoprime`, e o site vai ser **trocoprime.com.br**. 🔴 **O repositório AINDA é `drrodrigo/cashback`** (medido
+> em 06/12 pela API do GitHub): a troca para `drrodrigo/trocoprime` só ele faz (Settings → Repository name), e o domínio
+> ainda não resolve. Os nomes internos do banco (`cash.*`, `public.cash_*`) ficam como estão.
 
 ## 🔴 Quem cuida (19/11, à noite)
 
@@ -216,7 +217,8 @@ migração de dado de gente:
 1. ~~A tela do balcão~~: feita em 08/11 (`balcao.html`).
 2. ~~O projeto da Vercel~~: **existe desde 08/11**; em 19/11 passou de `cashback` para **`trocoprime`**
    (https://cashback-snowy.vercel.app continua valendo). O OK dele para o domínio veio em 19/11 (*"vamos usar ele"*):
-   **trocoprime.com.br** e **www** (este redireciona para o sem www) já estão **cadastrados no projeto**. Falta o
+   **trocoprime.com.br** e **www** já estão **cadastrados no projeto** (medido em 06/12 pela API da Vercel: o sem www
+   redireciona para o **www**, e os dois aparecem como "misconfigured" só porque o DNS não aponta). Falta o
    apontamento no registro.br, que só ele faz: `A @ 216.150.1.1` e `CNAME www 5ec964930b98043b.vercel-dns-016.com`.
    Conferir de fora: `curl -s "https://dns.google/resolve?name=trocoprime.com.br&type=A"`.
 3. O item "Meu cashback" no Clube Prime: **feito e mesclado** (`drrodrigo/clubeprime` #104, 08/11), **não publicado**
