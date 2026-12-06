@@ -71,9 +71,14 @@ describe('o site do trocoprime.com.br', () => {
     expect(repasseDe(foraDeOrdem, '/inicio')).toBe('/index.html')
   })
 
-  it('os botões levam às portas que o aplicativo conhece', () => {
+  // 06/12, ele: o QR Bio é o CADASTRO PRINCIPAL (o perfil digital), e a conta de troco fica dentro dele, ao lado da
+  // carteirinha do Clube (*"você tem que colocar lá, quero cadastrar para ganhar (...) jogar ele para cadastrar
+  // inicialmente no QR Bio"*). O cliente vai para o QR Bio; a loja continua no aplicativo do Troco Prime.
+  it('o cliente vai se cadastrar no QR Bio, e a loja vai para a porta dela no aplicativo', () => {
+    expect(site).toContain('<a class="botao" href="https://www.qrbio.com.br/cadastro">Quero me cadastrar para ganhar</a>')
+    expect(site).toContain('<a class="botao botao-pequeno" href="https://www.qrbio.com.br/entrar">Entrar</a>')
+    expect(site).not.toContain('/app#cliente')
     const portas = [...site.matchAll(/href="\/app#(\w+)"/g)].map((m) => m[1])
-    expect(portas).toContain('cliente')
     expect(portas).toContain('loja')
     for (const p of portas) expect(rotaDoEndereco(`#${p}`), p).toBe(p)
   })
