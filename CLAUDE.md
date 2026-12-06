@@ -83,7 +83,7 @@ arquivos na ordem e a produção não tinha a mesma ordem.
 
 ```bash
 npm install                 # na 1a vez precisa de --legacy-peer-deps (ver vitest.config.ts)
-npm test                    # 256 testes (o motor, as telas, o /app e o /beta, a carteirinha, a logo, a recarga, o cadastro, o site, as travas)
+npm test                    # 259 testes (o motor, as telas, o /app e o /beta, a carteirinha, a logo, a recarga, o cadastro, o site, as travas)
 npm run build               # com as VITE_*; sem elas o `assets/dados-*.js` sai com 2,8 kB
                             # em vez de 219 kB (olhe ESSE arquivo, não o index-*.js)
 npm run dev
@@ -260,7 +260,9 @@ Ele, em 06/12, depois de apontar o domínio: *"vc ja pode criar o site"*. A pág
   continua "troco"; "cashback" é o que o produto É. Vale só para o site: as telas do aplicativo seguem com a trava de
   19/11 (sem a palavra). E é cashback **em pontos** (o §7): nunca "moeda" nem "meio de pagamento".
 - **A ideia do desenho é o cupom do caixa**: a linha "troco" do fim do cupom vira "+10 de troco". O laranja só pinta
-  valor de troco. O cupom "sai impresso" ao abrir (respeita `prefers-reduced-motion`).
+  valor de troco. O cupom "sai impresso" ao abrir (respeita `prefers-reduced-motion`). No topo, ele pousa no balcão da
+  **ilustração** (uma padaria: o cupom é da "PADARIA PÃO QUENTE"), como se saísse da maquininha; nas duas formas de
+  premiar, os cupons são pequenos e soltos.
 - O texto é HTML parado (o Google lê), então os números estão escritos à mão: **30**, **R$ 100**, **1 ano** e
   **30 dias**. A trava `src/site/site.test.ts` (falsificada) reprova o site que ficar diferente de `CONFIG_PADRAO` e de
   `RECARGA_MINIMA`, o desvio da raiz sem o domínio e o `/inicio` depois do "pega tudo". A imagem do link
@@ -273,9 +275,13 @@ Ele, em 06/12, depois de apontar o domínio: *"vc ja pode criar o site"*. A pág
   `/app#loja` (a loja continua no aplicativo do Troco Prime). A ponte do QR Bio (`public.qrbio_troco*`: ver, ativar,
   liberar, confirmar e lojas) está no banco desde 19/11; a tela de lá é da conversa do QR Bio.
 - Rodapé da casa: *Desenvolvido por Soluções da Web · QR Único Ltda · CNPJ 43.115.644/0001-38*.
-- **Pedido a ele em 06/12** (prompt para o ChatGPT): a logo deitada em 2400 px (a de hoje tem 336 px e borra em tela
-  grande), a mesma logo para fundo verde e uma ilustração do balcão para o topo do site. Quando chegarem, entram no
-  topo (`.abertura`) e no rodapé.
+- **As imagens que ele fez no ChatGPT (chegaram em 06/12)**, em `public/`: `logo-troco-prime-grande.png` (a logo deitada,
+  720 px, cortada rente: vai no **topo**), `logo-troco-prime-branca.png` (o T e o "Troco" em branco, para fundo verde: vai no
+  **rodapé**, que é verde-escuro, e na imagem do WhatsApp) e `ilustracao-balcao.webp` (1200×900, a cliente mostrando o QR e o
+  padeiro lendo, com a seta laranja do troco voltando: vai no **alto**). A ilustração não tem texto nem moeda (regra do pedido:
+  o produto é fidelidade, não dinheiro) e o fundo dela (`#F1F8F8`) é o fundo do site (`--papel`). O **aplicativo** continua com
+  a logo antiga de 336 px (`MARCA.logo`, `logo-troco-prime.png`); trocar pela grande é uma entrega à parte, porque ela pesa 105 kB.
+  Trava em `src/site/site.test.ts`: a logo pequena não volta para o site, a ilustração tem descrição de verdade e carrega primeiro.
 
 ## O aplicativo: `/app` e `/beta` (19/11)
 
