@@ -3,6 +3,13 @@
 // fique sem o ícone da marca, e o manifesto que aponte para ícone que não existe.
 //
 // Falsificada em 19/11: devolver a moedinha ao `balcao.html` deixa este teste vermelho, apontando a página.
+//
+// 06/12: o símbolo do ícone (aba, celular, aplicativo) passou a ser o "T com a seta redonda" (o T dentro de um anel
+// laranja de atualizar), desenhado em vetor: o anel é um círculo de verdade (o GPT só fazia oval). A logo deitada
+// continua a de 19/11. Os tamanhos abaixo travam o conjunto: um PNG trocado por um de tamanho errado fica vermelho.
+// Falsificada em 06/12: pôr o `icone-48.png` antigo de volta (ou um de 64 px) deixa o teste dos tamanhos vermelho.
+/// <reference types="node" />
+import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { MARCA } from './marca'
 import paginaDaConta from '../index.html?raw'
@@ -49,5 +56,31 @@ describe('a logo em toda página', () => {
     expect(m.theme_color).toBe(MARCA.cor)
     expect(m.icons.some((i) => i.purpose === 'maskable')).toBe(true)
     for (const i of m.icons) expect(existe(i.src), i.src).toBe(true)
+  })
+
+  // O PNG diz o tamanho nos bytes 16-23 (largura e altura) e o tipo de cor no byte 25 (6 = com transparência).
+  const png = (arquivo: string) => {
+    const b = readFileSync(new URL(`../public/${arquivo}`, import.meta.url))
+    return { largura: b.readUInt32BE(16), altura: b.readUInt32BE(20), cor: b[25] }
+  }
+
+  it('os ícones têm o tamanho certo; os redondos têm cantos transparentes e os cheios, não', () => {
+    for (const [arquivo, lado] of [['icone-48.png', 48], ['icone-192.png', 192], ['icone-512.png', 512]] as const) {
+      const p = png(arquivo)
+      expect([arquivo, p.largura, p.altura, p.cor]).toEqual([arquivo, lado, lado, 6])
+    }
+    for (const [arquivo, lado] of [['icone-cheio-512.png', 512], ['apple-touch-icon.png', 180]] as const) {
+      const p = png(arquivo)
+      expect([arquivo, p.largura, p.altura]).toEqual([arquivo, lado, lado])
+      expect(p.cor, `${arquivo} não pode ter transparência (o celular põe preto)`).not.toBe(6)
+    }
+  })
+
+  it('o símbolo em vetor, que dá origem aos PNG, está guardado em docs/marca com as duas cores da marca', () => {
+    for (const f of ['simbolo-redondo.svg', 'simbolo-redondo-cheio.svg']) {
+      const svg = readFileSync(new URL(`../docs/marca/${f}`, import.meta.url), 'utf8')
+      expect(svg, f).toContain('#056E68')
+      expect(svg, f).toContain('#F45F06')
+    }
   })
 })
