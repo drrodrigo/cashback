@@ -1,6 +1,6 @@
 # Troco Prime — o desconto do Clube Prime que volta como troco
 
-> Repositório `drrodrigo/cashback` (a troca para `drrodrigo/trocoprime`, pedida em 19/11/2026, ainda não foi feita), site **trocoprime.com.br** (registrado, ainda sem apontar).
+> Repositório `drrodrigo/cashback` (a troca para `drrodrigo/trocoprime`, pedida em 19/11/2026, ainda não foi feita), site **https://www.trocoprime.com.br** (no ar desde 06/12).
 > O nome antigo do produto era "cash"; os nomes internos do banco (`cash.*`, `public.cash_*`) continuam.
 > O estado de hoje e as regras estão no `CLAUDE.md`; o texto abaixo é a história de 14/09 em diante.
 

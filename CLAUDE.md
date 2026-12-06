@@ -10,9 +10,9 @@
 > custo que toda vez que atualiza um atualiza o outro e eu pago mais caro"*.
 >
 > **Em 19/11 ele pediu a vida nova** (*"troca o cashback para ele e vamos começar a vida nova"*): o projeto da Vercel
-> virou `trocoprime`, e o site vai ser **trocoprime.com.br**. 🔴 **O repositório AINDA é `drrodrigo/cashback`** (medido
-> em 06/12 pela API do GitHub): a troca para `drrodrigo/trocoprime` só ele faz (Settings → Repository name), e o domínio
-> ainda não resolve. Os nomes internos do banco (`cash.*`, `public.cash_*`) ficam como estão.
+> virou `trocoprime`, e o site é **https://www.trocoprime.com.br**, **no ar desde 06/12** (ver "O site", abaixo). 🔴 **O
+> repositório AINDA é `drrodrigo/cashback`** (medido em 06/12 pela API do GitHub): a troca para `drrodrigo/trocoprime`
+> só ele faz (Settings → Repository name). Os nomes internos do banco (`cash.*`, `public.cash_*`) ficam como estão.
 
 ## 🔴 Quem cuida (19/11, à noite)
 
@@ -218,8 +218,14 @@ migração de dado de gente:
 2. ~~O projeto da Vercel~~: **existe desde 08/11**; em 19/11 passou de `cashback` para **`trocoprime`**
    (https://cashback-snowy.vercel.app continua valendo). O OK dele para o domínio veio em 19/11 (*"vamos usar ele"*):
    **trocoprime.com.br** e **www** já estão **cadastrados no projeto** (medido em 06/12 pela API da Vercel: o sem www
-   redireciona para o **www**, e os dois aparecem como "misconfigured" só porque o DNS não aponta). Falta o
-   apontamento no registro.br, que só ele faz: `A @ 216.150.1.1` e `CNAME www 5ec964930b98043b.vercel-dns-016.com`.
+   redireciona para o **www**). ✅ **Apontado por ele em 06/12** no registro.br (`A @ 216.150.1.1` e
+   `CNAME www 5ec964930b98043b.vercel-dns-016.com`): a Vercel passou a dizer `misconfigured = false` nos dois, e o
+   `https://www.trocoprime.com.br/` abre (medido de dentro do proxy e de fora, por `pg_net`).
+   🔴 **O certificado do HTTPS NÃO saiu sozinho**: com o DNS certo havia mais de 20 min, o HTTPS dava `SSL connect error`
+   (a Vercel tinha tentado em 19/11, sem DNS, e não tentou de novo). Foi emitido por
+   `POST /v7/certs` com `{"cns":["trocoprime.com.br","www.trocoprime.com.br"]}` (`cert_5rFuONIKK78FAG9mtBalm5g9`,
+   renovação automática, vale até 06/03/2027). Se um dia o HTTPS cair de novo, é o mesmo caminho (ou **Refresh** na tela Domains
+   do projeto `trocoprime` na Vercel).
    Conferir de fora: `curl -s "https://dns.google/resolve?name=trocoprime.com.br&type=A"`.
 3. O item "Meu cashback" no Clube Prime: **feito e mesclado** (`drrodrigo/clubeprime` #104, 08/11), **não publicado**
    (esperando "publica o clube"). Agora que a porta é o QR Bio, decidir se ele continua, e se passa a dizer "Troco Prime".
@@ -247,7 +253,9 @@ migração de dado de gente:
 ## O site: `trocoprime.com.br` → `/inicio` (06/12)
 
 Ele, em 06/12, depois de apontar o domínio: *"vc ja pode criar o site"*. A página de apresentação é o `site.html`
-(estilo em `src/site/site.css`), servida em **`/inicio`**: https://cashback-snowy.vercel.app/inicio.
+(estilo em `src/site/site.css`), servida em **`/inicio`**: **https://www.trocoprime.com.br** (a raiz desvia para lá) e
+https://cashback-snowy.vercel.app/inicio. Medido no ar em 06/12: `trocoprime.com.br/` → 308 → `www.trocoprime.com.br/` →
+307 → `/inicio` (200); `/app`, `/balcao` e `/beta` abrem no domínio novo; o `/cashback` do Clube continua abrindo a conta.
 
 - 🔴 **A raiz deste projeto continua sendo a CONTA** (`index.html`), porque é ela que o `/cashback` do Clube repassa. Só no
   domínio novo a raiz vai para o site: um **desvio** (`redirects` do `vercel.json`, com `has` de `host`) manda
