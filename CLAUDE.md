@@ -83,7 +83,7 @@ arquivos na ordem e a produção não tinha a mesma ordem.
 
 ```bash
 npm install                 # na 1a vez precisa de --legacy-peer-deps (ver vitest.config.ts)
-npm test                    # 259 testes (o motor, as telas, o /app e o /beta, a carteirinha, a logo, a recarga, o cadastro, o site, as travas)
+npm test                    # 261 testes (o motor, as telas, o /app e o /beta, a carteirinha, a logo, a recarga, o cadastro, o site, as travas)
 npm run build               # com as VITE_*; sem elas o `assets/dados-*.js` sai com 2,8 kB
                             # em vez de 219 kB (olhe ESSE arquivo, não o index-*.js)
 npm run dev
@@ -329,6 +329,16 @@ você vai me mostrando e eu vou testando e vou te falando o que mudar"*.
   `MARCA.icone` e `MARCA.logo`. A moedinha 🪙 que era o ícone do navegador saiu: a trava `src/icone.test.ts`
   (falsificada) reprova a página que voltar a ter moeda ou ficar sem o ícone. A logo é de imagem (PNG); para gráfica e
   placa, pedir a versão em vetor (SVG).
+  🟢 **O símbolo do ícone mudou em 06/12** (ele: *"a setinha redondinha de atualização com um T dentro (...) mais discretinho"*,
+  e depois, do desenho do GPT: *"eu queria uma coisa arredondada (...) a seta ficou sobrando"*): é o **T verde dentro de um
+  anel laranja aberto, com a ponta de seta no alto à direita** (a opção C, que ele escolheu entre 4). O GPT só fazia o anel
+  oval e com a seta para fora, então o desenho foi feito **em vetor**, com o círculo exato: `docs/marca/simbolo-redondo.svg`
+  (cantos transparentes, com um disco branco por dentro do anel, para o T aparecer em aba escura) e
+  `docs/marca/simbolo-redondo-cheio.svg` (fundo branco, símbolo a 84% para a margem do celular), mais os dois PNG de 1024.
+  Daí saíram `public/icone-48/192/512.png` (transparentes), `icone-cheio-512.png` e `apple-touch-icon.png` (cheios, sem
+  transparência), com os MESMOS nomes de antes (as páginas e o manifesto não mudaram). A **logo deitada** (topo do site e
+  da imagem do WhatsApp) continua a de 19/11, com o T de retorno: o símbolo redondo é só o ícone. O tamanho de cada PNG
+  está travado em `src/icone.test.ts` (falsificada). Sobre ser vetor: o SVG de `docs/marca` serve para gráfica e placa.
 - **A recarga da loja por Pix (19/11, `0027`).** Ele: *"para ele dar o troco, ele tem que ter saldo (...) ele tem que
   pagar por esse troco (...) pelo menos os R$ 100 para começar (...) esse Pix cai na conta dele"*, e *"Vamos montar no
   automático"*. No balcão, **"Adicionar crédito"** abre a folha (`src/recarga/folha.ts`): R$ 100/200/500 ou outro valor
