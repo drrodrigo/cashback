@@ -92,9 +92,19 @@ describe('o site do trocoprime.com.br', () => {
     expect(CONFIG_PADRAO.multiplicadorPresencial).toBe(1)
   })
 
-  it('fala "troco" e "pontos", nunca "cashback", "moeda" ou "meio de pagamento"', () => {
+  // 06/12, ele: *"é um sistema de cashback (...) tem que estar dentro do contexto do site lá, a gente tem que destacar
+  // isso aí"*. O site DIZ que é cashback: no título (aba e Google), na descrição, no topo e no cupom. O aplicativo segue
+  // falando "troco" (a trava de `aMarcaMoraNumLugarSo.test.ts` continua valendo para as telas).
+  it('diz que é cashback: no título, na descrição, no topo e no cupom', () => {
+    expect(site).toContain('<title>Troco Prime — o cashback do Clube Prime</title>')
+    expect(site).toMatch(/<meta\s+name="description"\s+content="Troco Prime é o cashback do Clube Prime/)
+    expect(site).toContain('<h1>O cashback do Clube Prime.</h1>')
+    expect(site).toContain('<span>Cashback 10%</span>')
+  })
+
+  it('o cashback é em pontos: nunca "moeda" nem "meio de pagamento"', () => {
     const texto = site.replace(/<[^>]+>/g, ' ')
-    expect(texto).not.toMatch(/cashback/i)
+    expect(texto).toContain('é cashback em pontos de fidelidade')
     expect(texto).not.toMatch(/\bmoeda\b/i)
     expect(texto).not.toMatch(/meio de pagamento/i)
   })

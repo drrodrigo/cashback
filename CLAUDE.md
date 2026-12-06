@@ -254,6 +254,11 @@ Ele, em 06/12, depois de apontar o domínio: *"vc ja pode criar o site"*. A pág
   `www.trocoprime.com.br/` e `trocoprime.com.br/` para `/inicio`. Desvio, e não repasse (`rewrites`), porque na Vercel o
   arquivo que existe (`/` = `index.html`) ganha do repasse; o desvio vem antes. As outras portas (`/app`, `/balcao`,
   `/admin`, `/beta`) funcionam no domínio novo como estão.
+- 🔴 **O site DIZ que é cashback** (ele, 06/12: *"é um sistema de cashback (...) tem que estar dentro do contexto do
+  site lá, a gente tem que destacar isso aí"*): o título é *"Troco Prime — o cashback do Clube Prime"*, o topo diz
+  *"O cashback do Clube Prime."*, e o cupom diz *"Cashback 10% / +10 de troco"*. O nome é Troco Prime e a unidade
+  continua "troco"; "cashback" é o que o produto É. Vale só para o site: as telas do aplicativo seguem com a trava de
+  19/11 (sem a palavra). E é cashback **em pontos** (o §7): nunca "moeda" nem "meio de pagamento".
 - **A ideia do desenho é o cupom do caixa**: a linha "troco" do fim do cupom vira "+10 de troco". O laranja só pinta
   valor de troco. O cupom "sai impresso" ao abrir (respeita `prefers-reduced-motion`).
 - O texto é HTML parado (o Google lê), então os números estão escritos à mão: **30**, **R$ 100**, **1 ano** e

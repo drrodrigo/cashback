@@ -80,7 +80,7 @@ h1, h2, h3 {
   gap: 28px;
 }
 .cabeca-marca { display: inline-flex; }
-.cabeca-marca img { display: block; height: 45px; width: auto; }
+.cabeca-marca img { display: block; height: 56px; width: auto; }
 .cabeca-nav { display: flex; gap: 24px; margin-left: auto; }
 .cabeca-nav a {
   color: var(--tinta);
@@ -448,7 +448,7 @@ h1, h2, h3 {
   font-size: 14px;
   color: var(--tinta-suave);
 }
-.rodape img { height: 38px; width: auto; }
+.rodape img { height: 48px; width: auto; }
 .rodape nav { display: flex; flex-wrap: wrap; gap: 20px; }
 .rodape nav a { color: var(--tinta); font-weight: 600; text-decoration: none; }
 .rodape nav a:hover { text-decoration: underline; }
