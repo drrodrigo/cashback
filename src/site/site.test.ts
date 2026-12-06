@@ -121,6 +121,31 @@ describe('o site do trocoprime.com.br', () => {
     expect(site).toContain('og:image:height" content="630"')
   })
 
+  // 06/12: as imagens que ele pediu ao ChatGPT chegaram. A logo grande (o site, em tela boa, não borra como a de 336 px do
+  // aplicativo), a logo para fundo verde (o rodapé) e a ilustração do balcão (o topo).
+  it('as imagens novas existem e estão no lugar: logo grande no topo, logo branca no rodapé verde, ilustração no alto', () => {
+    for (const f of ['logo-troco-prime-grande.png', 'logo-troco-prime-branca.png', 'ilustracao-balcao.webp']) {
+      expect(Object.keys(PUBLICOS), f).toContain(`../../public/${f}`)
+    }
+    const cabeca = site.slice(site.indexOf('<header class="cabeca">'), site.indexOf('</header>'))
+    const rodape = site.slice(site.indexOf('<footer class="rodape">'), site.indexOf('</footer>'))
+    expect(cabeca).toContain('src="/logo-troco-prime-grande.png"')
+    expect(rodape).toContain('src="/logo-troco-prime-branca.png"')
+    // a de 336 px, a do aplicativo, não volta para o site (borraria)
+    expect(site).not.toContain('src="/logo-troco-prime.png"')
+  })
+
+  it('a ilustração tem descrição de verdade, tamanho declarado e carrega primeiro (é a imagem do alto)', () => {
+    const tag = site.match(/<img\s[^>]*src="\/ilustracao-balcao\.webp"[^>]*>/)?.[0] ?? ''
+    expect(tag).toContain('width="1200"')
+    expect(tag).toContain('height="900"')
+    expect(tag).toContain('fetchpriority="high"')
+    expect(tag).not.toContain('loading="lazy"')
+    const alt = tag.match(/alt="([^"]*)"/)?.[1] ?? ''
+    expect(alt.length).toBeGreaterThan(40)
+    expect(alt).toMatch(/QR/)
+  })
+
   it('tem a assinatura da casa no rodapé', () => {
     expect(site).toContain('Desenvolvido por <a href="https://www.solucoesdaweb.com.br">Soluções da Web</a> · QR Único Ltda · CNPJ')
     expect(site).toContain('43.115.644/0001-38')
