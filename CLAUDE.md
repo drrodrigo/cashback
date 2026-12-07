@@ -1,5 +1,9 @@
 # CLAUDE.md — Troco Prime
 
+> **O processo (07/12):** [`docs/2026-12-07-o-processo-do-troco-prime.md`](docs/2026-12-07-o-processo-do-troco-prime.md): a conta
+> corrente, o ciclo do troco passo a passo, o sistema de desconto, e o que ainda **não tem regra** (troco sobre compra paga com
+> troco, estorno, pontos fixos), cada um com a recomendação. Ele ainda não decidiu D1, D2 e D3.
+
 > **Começando aqui? Leia a passagem:**
 > [`docs/2026-12-04-passagem-troco-prime.md`](docs/2026-12-04-passagem-troco-prime.md) — onde o
 > sistema parou em 04/12, medido (o site, o banco, as travas e as pendências dele).
