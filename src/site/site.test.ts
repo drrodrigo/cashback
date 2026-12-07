@@ -9,6 +9,8 @@
 //
 // Falsificada em 06/12: tirar o `has` do primeiro desvio, pôr o /inicio depois do `/(.*)` e trocar o gatilho para 40
 // deixam, cada um, o seu teste vermelho.
+/// <reference types="node" />
+import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import site from '../../site.html?raw'
 import vercelBruto from '../../vercel.json?raw'
@@ -121,18 +123,34 @@ describe('o site do trocoprime.com.br', () => {
     expect(site).toContain('og:image:height" content="630"')
   })
 
-  // 06/12: as imagens que ele pediu ao ChatGPT chegaram. A logo grande (o site, em tela boa, não borra como a de 336 px do
-  // aplicativo), a logo para fundo verde (o rodapé) e a ilustração do balcão (o topo).
-  it('as imagens novas existem e estão no lugar: logo grande no topo, logo branca no rodapé verde, ilustração no alto', () => {
-    for (const f of ['logo-troco-prime-grande.png', 'logo-troco-prime-branca.png', 'ilustracao-balcao.webp']) {
+  // 06/12: a ilustração veio do ChatGPT; a logo e o ícone são do desenho em vetor (T dentro do anel redondo, o "T da
+  // seta redonda"), em `docs/marca/logo-troco-prime.svg`. A MESMA logo colorida vai no topo e no rodapé: o rodapé é claro
+  // (ele não gostou do verde escuro com a logo branca). Falsificada em 06/12: pôr a largura 106 (a da logo antiga) no
+  // `<img>` do topo deixa o teste da proporção vermelho; pôr a logo branca de volta no rodapé deixa o do rodapé vermelho.
+  it('as imagens existem e estão no lugar: a mesma logo colorida no topo e no rodapé, e a ilustração no alto', () => {
+    for (const f of ['logo-troco-prime-grande.png', 'ilustracao-balcao.webp']) {
       expect(Object.keys(PUBLICOS), f).toContain(`../../public/${f}`)
     }
     const cabeca = site.slice(site.indexOf('<header class="cabeca">'), site.indexOf('</header>'))
     const rodape = site.slice(site.indexOf('<footer class="rodape">'), site.indexOf('</footer>'))
     expect(cabeca).toContain('src="/logo-troco-prime-grande.png"')
-    expect(rodape).toContain('src="/logo-troco-prime-branca.png"')
-    // a de 336 px, a do aplicativo, não volta para o site (borraria)
+    expect(rodape).toContain('src="/logo-troco-prime-grande.png"')
+    // a logo branca (fundo verde) e a de 336 px da logo antiga não voltam
+    expect(site).not.toContain('logo-troco-prime-branca')
     expect(site).not.toContain('src="/logo-troco-prime.png"')
+    expect(Object.keys(PUBLICOS)).not.toContain('../../public/logo-troco-prime-branca.png')
+  })
+
+  it('a logo do topo e a do rodapé declaram a proporção do arquivo (não saem esticadas)', () => {
+    const b = readFileSync(new URL('../../public/logo-troco-prime-grande.png', import.meta.url))
+    const proporcao = b.readUInt32BE(16) / b.readUInt32BE(20)
+    const tags = [...site.matchAll(/<img\s[^>]*src="\/logo-troco-prime-grande\.png"[^>]*>/g)].map((m) => m[0])
+    expect(tags).toHaveLength(2)
+    for (const tag of tags) {
+      const w = Number(tag.match(/width="(\d+)"/)?.[1])
+      const h = Number(tag.match(/height="(\d+)"/)?.[1])
+      expect(Math.abs(w / h - proporcao) / proporcao, tag).toBeLessThan(0.02)
+    }
   })
 
   it('a ilustração tem descrição de verdade, tamanho declarado e carrega primeiro (é a imagem do alto)', () => {

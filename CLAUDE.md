@@ -83,7 +83,7 @@ arquivos na ordem e a produção não tinha a mesma ordem.
 
 ```bash
 npm install                 # na 1a vez precisa de --legacy-peer-deps (ver vitest.config.ts)
-npm test                    # 261 testes (o motor, as telas, o /app e o /beta, a carteirinha, a logo, a recarga, o cadastro, o site, as travas)
+npm test                    # 262 testes (o motor, as telas, o /app e o /beta, a carteirinha, a logo, a recarga, o cadastro, o site, as travas)
 npm run build               # com as VITE_*; sem elas o `assets/dados-*.js` sai com 2,8 kB
                             # em vez de 219 kB (olhe ESSE arquivo, não o index-*.js)
 npm run dev
@@ -283,13 +283,19 @@ https://cashback-snowy.vercel.app/inicio. Medido no ar em 06/12: `trocoprime.com
   `/app#loja` (a loja continua no aplicativo do Troco Prime). A ponte do QR Bio (`public.qrbio_troco*`: ver, ativar,
   liberar, confirmar e lojas) está no banco desde 19/11; a tela de lá é da conversa do QR Bio.
 - Rodapé da casa: *Desenvolvido por Soluções da Web · QR Único Ltda · CNPJ 43.115.644/0001-38*.
-- **As imagens que ele fez no ChatGPT (chegaram em 06/12)**, em `public/`: `logo-troco-prime-grande.png` (a logo deitada,
-  720 px, cortada rente: vai no **topo**), `logo-troco-prime-branca.png` (o T e o "Troco" em branco, para fundo verde: vai no
-  **rodapé**, que é verde-escuro, e na imagem do WhatsApp) e `ilustracao-balcao.webp` (1200×900, a cliente mostrando o QR e o
-  padeiro lendo, com a seta laranja do troco voltando: vai no **alto**). A ilustração não tem texto nem moeda (regra do pedido:
-  o produto é fidelidade, não dinheiro) e o fundo dela (`#F1F8F8`) é o fundo do site (`--papel`). O **aplicativo** continua com
-  a logo antiga de 336 px (`MARCA.logo`, `logo-troco-prime.png`); trocar pela grande é uma entrega à parte, porque ela pesa 105 kB.
-  Trava em `src/site/site.test.ts`: a logo pequena não volta para o site, a ilustração tem descrição de verdade e carrega primeiro.
+- **As imagens do site** (em `public/`). A **ilustração** (`ilustracao-balcao.webp`, 1200×900) veio do ChatGPT em 06/12: a cliente
+  mostrando o QR e o padeiro lendo, com a seta laranja do troco voltando; vai no **alto**. Ela não tem texto nem moeda (regra
+  do pedido: o produto é fidelidade, não dinheiro) e o fundo dela (`#F1F8F8`) é o fundo do site (`--papel`).
+- 🟢 **A logo nova (07/12)**: o símbolo redondo (o T dentro do anel laranja de atualizar) mais o nome, "Troco" em verde e "Prime"
+  em laranja, um sobre o outro. Foi desenhada em **vetor** (o nome em contorno, letra Archivo ExtraBold; **o desenho da letra é
+  provisório**: a da logo antiga era mais arredondada) em `docs/marca/logo-troco-prime.svg` (+ PNG de 1262×512). Dela saíram
+  `public/logo-troco-prime-grande.png` (552×224: o topo E o rodapé do site, o mesmo arquivo), `public/logo-troco-prime.png`
+  (446×181: a entrada do aplicativo, `MARCA.logo`, mostrada com 224×91) e a imagem do WhatsApp (`og-troco-prime.png`). Ele,
+  sobre o rascunho: *"mais ou menos a ideia (...) nesse verde aí, já não gostei"*: por isso o **rodapé é claro** (a mesma cor
+  do site, `--papel`, com uma linha em cima), a imagem do WhatsApp também é de fundo claro, e **a logo branca para fundo verde
+  deixou de existir**. As logos antigas (o T de retorno com a seta aberta) saíram do site e do aplicativo. A trava
+  `src/site/site.test.ts` (falsificada) reprova a logo esticada (a largura/altura do `<img>` têm de seguir a proporção do
+  arquivo) e a logo branca que voltar.
 
 ## O aplicativo: `/app` e `/beta` (19/11)
 
@@ -336,8 +342,8 @@ você vai me mostrando e eu vou testando e vou te falando o que mudar"*.
   (cantos transparentes, com um disco branco por dentro do anel, para o T aparecer em aba escura) e
   `docs/marca/simbolo-redondo-cheio.svg` (fundo branco, símbolo a 84% para a margem do celular), mais os dois PNG de 1024.
   Daí saíram `public/icone-48/192/512.png` (transparentes), `icone-cheio-512.png` e `apple-touch-icon.png` (cheios, sem
-  transparência), com os MESMOS nomes de antes (as páginas e o manifesto não mudaram). A **logo deitada** (topo do site e
-  da imagem do WhatsApp) continua a de 19/11, com o T de retorno: o símbolo redondo é só o ícone. O tamanho de cada PNG
+  transparência), com os MESMOS nomes de antes (as páginas e o manifesto não mudaram). A **logo deitada** foi trocada em 07/12 pela
+  que usa este símbolo (ver "A logo nova", no site). O tamanho de cada PNG
   está travado em `src/icone.test.ts` (falsificada). Sobre ser vetor: o SVG de `docs/marca` serve para gráfica e placa.
 - **A recarga da loja por Pix (19/11, `0027`).** Ele: *"para ele dar o troco, ele tem que ter saldo (...) ele tem que
   pagar por esse troco (...) pelo menos os R$ 100 para começar (...) esse Pix cai na conta dele"*, e *"Vamos montar no

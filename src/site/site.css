@@ -446,8 +446,9 @@ h1, h2, h3 {
 }
 
 .rodape {
-  background: var(--verde-fundo);
-  color: #cfe3e0;
+  background: var(--papel);
+  border-top: 1px solid #cfe3e1;
+  color: #3a4f4e;
   font-size: 14px;
 }
 .rodape-dentro {
@@ -461,7 +462,7 @@ h1, h2, h3 {
 }
 .rodape img { display: block; height: 56px; width: auto; }
 .rodape nav { display: flex; flex-wrap: wrap; gap: 20px; }
-.rodape nav a { color: #fff; font-weight: 600; text-decoration: none; }
+.rodape nav a { color: var(--verde-fundo); font-weight: 600; text-decoration: none; }
 .rodape nav a:hover { text-decoration: underline; text-underline-offset: 4px; }
 .rodape-assinatura { margin: 0 0 0 auto; }
 .rodape-assinatura a { color: inherit; }
