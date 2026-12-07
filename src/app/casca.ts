@@ -141,7 +141,7 @@ export function montarCasca(raiz: HTMLElement, opcoes: OpcoesDaCasca): Casca {
     logo.src = MARCA.logo
     logo.alt = MARCA.nome
     logo.width = 224
-    logo.height = 121
+    logo.height = 91
     s.appendChild(el('div', { classe: 'app-logo-fundo' }, [logo]))
     s.appendChild(el('p', { classe: 'app-lema', texto: MARCA.tagline }))
     const porta = (rota: Papel, titulo: string, sobre: string) => {
