@@ -138,3 +138,96 @@ describe('o administrador, na demonstração', () => {
     expect((await admin.lerPainel())!.fundo_de_promocao).toBe(0)
   })
 })
+
+describe('D1 no /beta: o troco é só sobre o que foi pago', () => {
+  /** A Ana ativa, junta 35 na Ótica e libera: tem 35 de troco para gastar em qualquer loja. */
+  async function anaComTroco() {
+    const t = tres()
+    await t.cliente.entrarComo('ana@trocoprime.teste')
+    await t.cliente.ativar()
+    await t.loja.entrarComo('otica@trocoprime.teste')
+    const ana = await t.loja.lerCarteirinha(CARTEIRINHAS_DE_TESTE.ana)
+    await t.loja.darCashback(ana!.cliente_id, 350, ana!.validacao_id) // 10% = 35
+    await t.cliente.transferir(35)
+    await t.loja.sair()
+    await t.loja.entrarComo('padaria@trocoprime.teste')
+    return t
+  }
+
+  it('confirmada a cobrança (100 com 30 de troco), o troco sai sobre 70 e o valor digitado é recusado', async () => {
+    const { cliente, loja } = await anaComTroco()
+    const ana = (await loja.lerCarteirinha(CARTEIRINHAS_DE_TESTE.ana))!
+    await loja.pedirPagamento(ana.cliente_id, 100, 30)
+    expect(await loja.lerConfirmadas()).toHaveLength(0) // ainda não confirmou
+    const [cobranca] = await cliente.lerMinhasCobrancas()
+    await cliente.confirmarCobranca(cobranca.id)
+
+    const [espera] = await loja.lerConfirmadas()
+    expect(espera.valor_pago).toBe(70)
+    expect(espera.cliente_id).toBe(ana.cliente_id)
+
+    // O número digitado é recusado, com o MESMO código do banco.
+    await expect(loja.darCashback(ana.cliente_id, 100, ana.validacao_id)).rejects.toThrow('troco_da_cobranca_pendente')
+
+    const antes = (await loja.lerMinhaLoja())!.credito
+    const acumuladoAntes = (await cliente.lerCarteira())!.acumulado
+    await loja.darTrocoDaCobranca(espera.id)
+    // 10% de 70 = 7: sai do crédito da loja e entra no "juntando" da Ana.
+    expect((await loja.lerMinhaLoja())!.credito).toBe(antes - 7)
+    expect((await cliente.lerCarteira())!.acumulado).toBe(acumuladoAntes + 7)
+    expect(await loja.lerConfirmadas()).toHaveLength(0)
+
+    // Resolvida a compra, o valor digitado volta a valer.
+    await loja.darCashback(ana.cliente_id, 100, ana.validacao_id)
+    expect((await loja.lerMinhaLoja())!.credito).toBe(antes - 7 - 10)
+  })
+
+  it('pedir o troco da mesma cobrança de novo não dá outra vez; dispensar não mexe em dinheiro', async () => {
+    const { cliente, loja } = await anaComTroco()
+    const ana = (await loja.lerCarteirinha(CARTEIRINHAS_DE_TESTE.ana))!
+    await loja.pedirPagamento(ana.cliente_id, 100, 30)
+    await cliente.confirmarCobranca((await cliente.lerMinhasCobrancas())[0].id)
+    const [espera] = await loja.lerConfirmadas()
+
+    await loja.darTrocoDaCobranca(espera.id)
+    const credito = (await loja.lerMinhaLoja())!.credito
+    await loja.darTrocoDaCobranca(espera.id) // o toque duplo
+    expect((await loja.lerMinhaLoja())!.credito).toBe(credito)
+
+    await loja.pedirPagamento(ana.cliente_id, 20, 5)
+    await cliente.confirmarCobranca((await cliente.lerMinhasCobrancas())[0].id)
+    const [outra] = await loja.lerConfirmadas()
+    await loja.dispensarTroco(outra.id)
+    expect((await loja.lerMinhaLoja())!.credito).toBe(credito)
+    expect(await loja.lerConfirmadas()).toHaveLength(0)
+    await expect(loja.darTrocoDaCobranca(outra.id)).rejects.toThrow(/já decidiu não dar troco/)
+  })
+
+  it('a compra paga toda em troco não espera troco; a pendência dura o dia da confirmação', async () => {
+    const { cliente, loja } = await anaComTroco()
+    const ana = (await loja.lerCarteirinha(CARTEIRINHAS_DE_TESTE.ana))!
+    await loja.pedirPagamento(ana.cliente_id, 30, 30)
+    await cliente.confirmarCobranca((await cliente.lerMinhasCobrancas())[0].id)
+    expect(await loja.lerConfirmadas()).toHaveLength(0)
+    // ...e o valor digitado segue livre: não há o que dar sobre o troco inteiro.
+    await loja.darCashback(ana.cliente_id, 50, ana.validacao_id)
+
+    await loja.pedirPagamento(ana.cliente_id, 5, 5 - 1)
+    await cliente.confirmarCobranca((await cliente.lerMinhasCobrancas())[0].id)
+    expect(await loja.lerConfirmadas()).toHaveLength(1)
+    loja.passarDias(1)
+    expect(await loja.lerConfirmadas()).toHaveLength(0)
+  })
+
+  it('o mundo salvo antes da D1 abre normalmente (a lista das confirmadas nasce vazia)', async () => {
+    const a = armazemDeTeste()
+    const antes = criarDemonstracao('loja', a)
+    await antes.entrarComo('padaria@trocoprime.teste')
+    expect(await antes.lerConfirmadas()).toHaveLength(0)
+    const m = JSON.parse(a.getItem('trocoprime:demonstracao:v1')!)
+    delete m.livro.pagamentosConfirmados
+    a.setItem('trocoprime:demonstracao:v1', JSON.stringify(m))
+    const depois = criarDemonstracao('loja', a)
+    expect(await depois.lerConfirmadas()).toHaveLength(0)
+  })
+})

@@ -56,6 +56,21 @@ export interface Cobranca {
   criado_em: string
 }
 
+/**
+ * Uma compra paga em parte com troco, que o cliente já confirmou e cujo troco NOVO ainda não foi dado (D1, 0029).
+ * O valor pago é o do banco (compra menos o troco usado): o vendedor não digita.
+ */
+export interface CompraConfirmada {
+  id: string
+  cliente_id: string
+  cliente_nome: string
+  valor_compra: number
+  valor_em_cash: number
+  /** O que foi pago em dinheiro, Pix ou cartão: o troco sai sobre isto. */
+  valor_pago: number
+  confirmado_em: string
+}
+
 export interface Lancamento {
   em: string
   tipo: string

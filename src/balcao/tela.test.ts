@@ -9,7 +9,7 @@
 
 import { describe, expect, it, vi } from 'vitest'
 import { desenharBalcao, type AcoesDoBalcao, type DadosDoBalcao } from './tela'
-import type { Cliente, MinhaLoja } from './estado'
+import type { Cliente, CompraConfirmada, MinhaLoja } from './estado'
 
 const LOJA: MinhaLoja = {
   loja_id: 'l1',
@@ -37,6 +37,8 @@ function acoes(sobre: Partial<AcoesDoBalcao> = {}): AcoesDoBalcao {
     lerCodigo: vi.fn(async () => undefined),
     darCashback: vi.fn(async () => undefined),
     cobrar: vi.fn(async () => undefined),
+    darTrocoDaCobranca: vi.fn(async () => undefined),
+    dispensarTroco: vi.fn(async () => undefined),
     pedirSaque: vi.fn(async () => undefined),
     limparAtendimento: vi.fn(),
     escolher: vi.fn(),
@@ -53,6 +55,7 @@ function montar(sobre: Partial<DadosDoBalcao> = {}, a: AcoesDoBalcao = acoes()):
     cliente: null,
     modo: 'dar',
     cobrancas: [],
+    confirmadas: [],
     extrato: [],
     camera: 'lendo',
     erro: null,
@@ -309,5 +312,70 @@ describe('a loja de desconto + troco (19/11)', () => {
     const t = montar({ loja: LOJA, cliente: CLIENTE, modo: 'dar' })
     expect(texto(t)).toContain('Devolve 10% em troco a cada compra.')
     expect(texto(t)).not.toContain('desconto no caixa')
+  })
+})
+
+// --- D1 (0029): o troco é só sobre o que foi pago --------------------------------------------------------
+
+const CONFIRMADA: CompraConfirmada = {
+  id: 'p1',
+  cliente_id: 'c1',
+  cliente_nome: 'Ana do Clube',
+  valor_compra: 100,
+  valor_em_cash: 30,
+  valor_pago: 70,
+  confirmado_em: '2026-12-08T14:30:00Z',
+}
+
+describe('D1: a compra paga com troco, depois que o cliente confirma', () => {
+  it('aparece numa lista, com o que foi pago (100 - 30 = 70) e o troco que isso rende', () => {
+    const t = montar({ confirmadas: [CONFIRMADA] })
+    expect(texto(t)).toContain('Compras para dar o troco')
+    expect(texto(t)).toContain('usou R$ 30,00 de troco numa compra de R$ 100,00 e pagou R$ 70,00')
+    // 10% de 70 = 7: o botão diz o valor e NÃO tem campo para digitar.
+    expect(botoes(t)).toContain('Dar R$ 7,00 de troco')
+    expect(t.querySelector('.ca-confirmadas input')).toBeNull()
+  })
+
+  it('"Dar" chama a ação só com a cobrança (o valor pago é do banco); "Não dar troco" dispensa', () => {
+    const a = acoes()
+    const t = montar({ confirmadas: [CONFIRMADA] }, a)
+    acharBotao(t, 'Dar R$ 7,00')!.click()
+    expect(a.darTrocoDaCobranca).toHaveBeenCalledWith('p1')
+    acharBotao(t, 'Não dar troco')!.click()
+    expect(a.dispensarTroco).toHaveBeenCalledWith('p1')
+    expect(a.darCashback).not.toHaveBeenCalled()
+  })
+
+  it('sem crédito na loja: explica e não deixa dar', () => {
+    const t = montar({ confirmadas: [CONFIRMADA], loja: { ...LOJA, credito: 5 } })
+    expect(texto(t)).toContain('Faltou crédito: a loja tem R$ 5,00 para dar')
+    expect(acharBotao(t, 'Dar R$ 7,00')!.disabled).toBe(true)
+  })
+
+  it('sem compra esperando, a lista nem aparece', () => {
+    const t = montar({ confirmadas: [] })
+    expect(texto(t)).not.toContain('Compras para dar o troco')
+  })
+
+  // 🔴 O CASO COM CONFLITO: o mesmo cliente que acabou de usar troco volta a ser atendido. O banco recusa o valor
+  // digitado; a tela nem oferece o campo e manda para a lista.
+  it('o cliente com compra esperando troco NÃO ganha o campo de digitar o valor', () => {
+    const t = montar({ cliente: CLIENTE, confirmadas: [CONFIRMADA] })
+    expect(t.querySelector('input[aria-label="Valor da compra"]')).toBeNull()
+    expect(acharBotao(t, 'Lançar')).toBeUndefined()
+    expect(texto(t)).toContain('pagou parte da compra com troco')
+    expect(texto(t)).toContain('Compras para dar o troco')
+  })
+
+  it('e a compra de OUTRO cliente não trava este: ele segue com o campo normal', () => {
+    const t = montar({ cliente: CLIENTE, confirmadas: [{ ...CONFIRMADA, cliente_id: 'c2', cliente_nome: 'Beto' }] })
+    expect(t.querySelector('input[aria-label="Valor da compra"]')).toBeTruthy()
+  })
+
+  it('o modo Cobrar continua livre mesmo com troco esperando (cobrar não dá troco)', () => {
+    const t = montar({ cliente: CLIENTE, modo: 'cobrar', confirmadas: [CONFIRMADA] })
+    expect(t.querySelector('input[aria-label="Valor da compra"]')).toBeTruthy()
+    expect(t.querySelector('input[aria-label="Quanto em troco"]')).toBeTruthy()
   })
 })

@@ -109,6 +109,12 @@ export interface Pagamento {
   valorCompra: number
   valorEmCash: number
   criadoEm: string
+  /** O dia em que o cliente confirmou (só nas confirmadas). */
+  confirmadoEm?: string
+  /** O dia em que o troco da compra foi resolvido: dado ou dispensado (só nas confirmadas). */
+  trocoResolvidoEm?: string
+  /** O lançamento do troco que saiu desta compra (`undefined` se a loja dispensou). */
+  trocoLancamentoId?: string
 }
 
 export interface Estado {
@@ -120,6 +126,12 @@ export interface Estado {
   lotes: Lote[]
   lancamentos: Lancamento[]
   pagamentosPendentes: Pagamento[]
+  /**
+   * As cobranças que o cliente já confirmou. O banco não as apaga, carimba (0013); o motor guarda a lista à parte,
+   * e é nela que a D1 (o troco é só sobre o que foi pago) e a D2 (o estorno) acham a compra. Mundo salvo antes de
+   * 08/12 não tem o campo: `confirmadas()` o cria vazio.
+   */
+  pagamentosConfirmados: Pagamento[]
   /** Dinheiro de verdade parado: tudo que os lojistas depositaram, menos tudo que sacaram. */
   custodia: number
   proximoId: number
@@ -483,6 +495,8 @@ export function confirmarPagamento(estado: Estado, pagamentoId: string, chave?: 
   }
 
   estado.pagamentosPendentes = estado.pagamentosPendentes.filter((p) => p.id !== pagamentoId)
+  // O banco carimba a cobrança e a guarda (0013): aqui ela vai para a lista das confirmadas.
+  confirmadas(estado).push({ ...pagamento, confirmadoEm: estado.hoje })
 
   const emDinheiro = arredondar(valorCompra - valorEmCash)
   const lancamento = registrar(estado, {
@@ -496,6 +510,83 @@ export function confirmarPagamento(estado: Estado, pagamentoId: string, chave?: 
   })
   conferirInvariante(estado)
   return lancamento
+}
+
+// --- D1: o troco é só sobre o que foi PAGO ------------------------------------------------------
+//
+// Compra de 100 com 30 de troco: o troco novo sai sobre 70. Quem gasta troco não ganha troco em cima do troco.
+// O banco (`cash.dar_troco_da_cobranca`, 0029) calcula o valor pago a partir da cobrança confirmada e recusa o
+// número digitado enquanto o troco da compra espera: o motor faz o mesmo, com os mesmos casos.
+
+/** A lista das cobranças confirmadas (cria vazia no mundo salvo antes dela). */
+export function confirmadas(estado: Estado): Pagamento[] {
+  if (!Array.isArray(estado.pagamentosConfirmados)) estado.pagamentosConfirmados = []
+  return estado.pagamentosConfirmados
+}
+
+/** O que foi pago em dinheiro, Pix ou cartão: a compra menos o troco usado (nunca negativo). */
+export function valorPagoDaCobranca(valorCompra: number, valorEmCash: number): number {
+  return Math.max(arredondar(valorCompra - valorEmCash), 0)
+}
+
+/**
+ * As cobranças desta loja que esperam o troco: confirmadas, ainda sem decisão e com valor pago. No banco a espera
+ * dura 12 horas; a demonstração só conta dias, então aqui vale o dia da confirmação.
+ */
+export function cobrancasEsperandoTroco(estado: Estado, lojaId: string, clienteId?: string): Pagamento[] {
+  return confirmadas(estado).filter(
+    (p) =>
+      p.lojaId === lojaId &&
+      (clienteId === undefined || p.clienteId === clienteId) &&
+      p.trocoResolvidoEm === undefined &&
+      p.confirmadoEm === estado.hoje &&
+      valorPagoDaCobranca(p.valorCompra, p.valorEmCash) > 0,
+  )
+}
+
+export interface OpcoesTrocoDaCobranca {
+  /** Parte do troco pode valer só naquela loja. */
+  restrito?: boolean
+  chave?: string
+}
+
+/** Dá o troco da compra confirmada: sobre o valor pago, uma vez só (repetir devolve o mesmo lançamento). */
+export function darTrocoDaCobranca(
+  estado: Estado,
+  lojaId: string,
+  pagamentoId: string,
+  opcoes: OpcoesTrocoDaCobranca = {},
+): Lancamento {
+  const cobranca = confirmadas(estado).find((p) => p.id === pagamentoId && p.lojaId === lojaId)
+  if (!cobranca) throw new ErroDeRegra('Cobrança não encontrada (ou ainda não confirmada).')
+
+  if (cobranca.trocoResolvidoEm !== undefined) {
+    const feito = cobranca.trocoLancamentoId
+      ? estado.lancamentos.find((l) => l.id === cobranca.trocoLancamentoId)
+      : undefined
+    if (feito) return feito
+    throw new ErroDeRegra('A loja já decidiu não dar troco nesta compra.')
+  }
+
+  const pago = valorPagoDaCobranca(cobranca.valorCompra, cobranca.valorEmCash)
+  if (pago <= 0) throw new ErroDeRegra('A compra foi paga toda em troco: não há valor pago para dar troco.')
+
+  const lancamento = darCashback(estado, lojaId, cobranca.clienteId, pago, {
+    presencial: true,
+    restrito: opcoes.restrito,
+    chave: opcoes.chave ?? `troco-da-cobranca:${pagamentoId}`,
+  })
+  cobranca.trocoResolvidoEm = estado.hoje
+  cobranca.trocoLancamentoId = lancamento.id
+  return lancamento
+}
+
+/** A loja escolhe não dar troco naquela compra: fecha a pendência sem mexer em dinheiro. */
+export function dispensarTroco(estado: Estado, lojaId: string, pagamentoId: string): void {
+  const cobranca = confirmadas(estado).find((p) => p.id === pagamentoId && p.lojaId === lojaId)
+  if (!cobranca) throw new ErroDeRegra('Cobrança não encontrada (ou ainda não confirmada).')
+  if (cobranca.trocoResolvidoEm !== undefined) throw new ErroDeRegra('O troco desta compra já foi resolvido.')
+  cobranca.trocoResolvidoEm = estado.hoje
 }
 
 /** Reciclar é de graça, de propósito: é o que mantém o cash girando na rede em vez de virar saque. */
@@ -675,6 +766,7 @@ export function estadoVazio(hoje: string, config: Config = CONFIG_PADRAO): Estad
     lotes: [],
     lancamentos: [],
     pagamentosPendentes: [],
+    pagamentosConfirmados: [],
     custodia: 0,
     proximoId: 0,
   }

@@ -151,6 +151,7 @@ export function montarBalcao(onde: HTMLElement, repo: Repositorio, opcoes: Opcoe
     cliente: null,
     modo: 'dar',
     cobrancas: [],
+    confirmadas: [],
     extrato: [],
     camera: opcoes.semCamera ? 'sem-camera' : 'ligando',
     erro: null,
@@ -234,6 +235,7 @@ export function montarBalcao(onde: HTMLElement, repo: Repositorio, opcoes: Opcoe
         dados.loja = null
         dados.cliente = null
         dados.cobrancas = []
+        dados.confirmadas = []
         dados.extrato = []
         dados.logado = false
       }),
@@ -257,6 +259,20 @@ export function montarBalcao(onde: HTMLElement, repo: Repositorio, opcoes: Opcoe
         dados.cliente = null
         await carregar()
         void ligar()
+      }),
+    darTrocoDaCobranca: (cobrancaId) =>
+      tentar(async () => {
+        const compra = dados.confirmadas.find((c) => c.id === cobrancaId)
+        // Sem valor: quem calcula o que foi pago (compra menos o troco usado) é o banco.
+        await repo.darTrocoDaCobranca(cobrancaId, null)
+        dados.recado = `${MARCA.nome}: ${MARCA.moeda} lançado para ${compra?.cliente_nome ?? 'o cliente'}, só sobre o que foi pago.`
+        await carregar()
+      }),
+    dispensarTroco: (cobrancaId) =>
+      tentar(async () => {
+        await repo.dispensarTroco(cobrancaId)
+        dados.recado = `Combinado: sem ${MARCA.moeda} nessa compra.`
+        await carregar()
       }),
     pedirSaque: (valor) =>
       tentar(async () => {
@@ -316,6 +332,8 @@ export function montarBalcao(onde: HTMLElement, repo: Repositorio, opcoes: Opcoe
       }
       if (dados.loja) {
         dados.cobrancas = await repo.lerCobrancas().catch(() => [])
+        // D1: onde o banco ainda não tem a 0029, a lista vem vazia e o balcão segue como antes.
+        dados.confirmadas = await repo.lerConfirmadas().catch(() => [])
         dados.extrato = await repo.lerExtratoDaLoja().catch(() => [])
       }
     } finally {
@@ -329,6 +347,30 @@ export function montarBalcao(onde: HTMLElement, repo: Repositorio, opcoes: Opcoe
     else void ligar()
   }
   document.addEventListener('visibilitychange', aoMudarVisibilidade)
+
+  /**
+   * D1: enquanto há cobrança esperando o cliente confirmar, o balcão olha de novo a cada 4 s, para o troco da compra
+   * aparecer sozinho quando ele confirma. Só repinta se mudou (repintar apaga o que o vendedor está digitando).
+   */
+  async function olharAsEsperas() {
+    if (!montado || !dados.loja || dados.ocupado || dados.cobrancas.length === 0) return
+    if (typeof document !== 'undefined' && document.hidden) return
+    try {
+      const [cobrancas, confirmadas] = await Promise.all([repo.lerCobrancas(), repo.lerConfirmadas()])
+      const ids = (xs: { id: string }[]) => xs.map((x) => x.id).join(',')
+      if (ids(cobrancas) === ids(dados.cobrancas) && ids(confirmadas) === ids(dados.confirmadas)) return
+      const novas = confirmadas.filter((c) => !dados.confirmadas.some((x) => x.id === c.id))
+      dados.cobrancas = cobrancas
+      dados.confirmadas = confirmadas
+      if (novas.length > 0) {
+        dados.recado = `${novas[0].cliente_nome} confirmou a cobrança. Dê o ${MARCA.moeda} da compra na lista "Compras para dar o ${MARCA.moeda}".`
+      }
+      pintar()
+    } catch {
+      /* a próxima volta tenta de novo */
+    }
+  }
+  const relogioDasEsperas = setInterval(() => void olharAsEsperas(), 4000)
 
   const recarregar = async () => {
     pintar()
@@ -348,6 +390,7 @@ export function montarBalcao(onde: HTMLElement, repo: Repositorio, opcoes: Opcoe
     lerCodigo,
     desmontar: () => {
       montado = false
+      clearInterval(relogioDasEsperas)
       folhaDaRecarga?.fechar()
       pararCamera()
       document.removeEventListener('visibilitychange', aoMudarVisibilidade)

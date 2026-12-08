@@ -19,14 +19,18 @@
 import { MARCA } from '../marca'
 import {
   PROMOCIONAL,
+  cobrancasEsperandoTroco,
   confirmarPagamento,
+  confirmadas,
   contaAcumulo,
   contaCredito,
   contaDisponivel,
   contaRecebido,
   darCashback,
+  darTrocoDaCobranca,
   depositar,
   descerParaGastar,
+  dispensarTroco,
   estadoVazio,
   invarianteFecha,
   pedirPagamento,
@@ -36,6 +40,7 @@ import {
   sacar,
   somarDias,
   avancarPara,
+  valorPagoDaCobranca,
   venceEmDisponivel,
   type Estado,
 } from '../nucleo/livro'
@@ -43,7 +48,7 @@ import type { Carteira, CobrancaDoCliente, Lancamento, LojaDaRede } from '../car
 import type { CarteirinhaDoClube, QrDaCarteirinha } from '../carteirinha/estado'
 import { RECARGA_MINIMA, type Recarga, type RecargaAdmin, type RecargaCriada } from '../recarga/estado'
 import { documentoValido, type MeuPedidoDeLoja, type PedidoDeLojaAdmin } from '../loja/estado'
-import type { Cliente, Cobranca, MinhaLoja } from '../balcao/estado'
+import type { Cliente, Cobranca, CompraConfirmada, MinhaLoja } from '../balcao/estado'
 import type { Achado, LojaAdmin, Origem, Painel, SaquePedido } from '../admin/estado'
 import type { Repositorio } from '../repositorio'
 
@@ -234,7 +239,10 @@ export function criarDemonstracao(
     if (bruto) {
       try {
         const m = JSON.parse(bruto) as Mundo
-        if (m?.versao === 1 && m.livro) return m
+        if (m?.versao === 1 && m.livro) {
+          confirmadas(m.livro) // o mundo salvo antes da D1 (08/12) não tem a lista das confirmadas: nasce vazia
+          return m
+        }
       } catch {
         /* estragado: recomeça */
       }
@@ -449,7 +457,37 @@ export function criarDemonstracao(
       mudar((m) => {
         const loja = lojaDaConta(m)
         if (!loja) throw erroDoBanco('nao_e_lojista')
+        // D1 (0029): com a compra paga com troco esperando o troco, o valor digitado é recusado, como no banco.
+        if (cobrancasEsperandoTroco(m.livro, loja.id, clienteId).length > 0) throw erroDoBanco('troco_da_cobranca_pendente')
         darCashback(m.livro, loja.id, clienteId, valorDaCompra, { presencial: true, chave: chave('troco') })
+      })
+    },
+    async lerConfirmadas(): Promise<CompraConfirmada[]> {
+      const m = ler()
+      const loja = lojaDaConta(m)
+      if (!loja) return []
+      return cobrancasEsperandoTroco(m.livro, loja.id).map((p) => ({
+        id: p.id,
+        cliente_id: p.clienteId,
+        cliente_nome: m.livro.clientes.find((x) => x.id === p.clienteId)?.nome ?? 'Cliente',
+        valor_compra: p.valorCompra,
+        valor_em_cash: p.valorEmCash,
+        valor_pago: valorPagoDaCobranca(p.valorCompra, p.valorEmCash),
+        confirmado_em: new Date().toISOString(),
+      }))
+    },
+    async darTrocoDaCobranca(cobrancaId) {
+      mudar((m) => {
+        const loja = lojaDaConta(m)
+        if (!loja) throw erroDoBanco('nao_e_lojista')
+        darTrocoDaCobranca(m.livro, loja.id, cobrancaId)
+      })
+    },
+    async dispensarTroco(cobrancaId) {
+      mudar((m) => {
+        const loja = lojaDaConta(m)
+        if (!loja) throw erroDoBanco('nao_e_lojista')
+        dispensarTroco(m.livro, loja.id, cobrancaId)
       })
     },
     async pedirPagamento(clienteId, valorDaCompra, valorEmCash) {

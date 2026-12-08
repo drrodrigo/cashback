@@ -4,6 +4,7 @@ import {
   ErroDeRegra,
   PROMOCIONAL,
   avancarDias,
+  cobrancasEsperandoTroco,
   confirmarPagamento,
   contaAcumulo,
   contaCredito,
@@ -11,8 +12,10 @@ import {
   contaRecebido,
   contaRestrita,
   darCashback,
+  darTrocoDaCobranca,
   depositar,
   descerParaGastar,
+  dispensarTroco,
   distribuirPromocao,
   estadoVazio,
   invarianteFecha,
@@ -23,6 +26,7 @@ import {
   saldo,
   saldoTotal,
   somarDias,
+  valorPagoDaCobranca,
   type Estado,
 } from './livro'
 
@@ -371,5 +375,122 @@ describe('nenhum saldo fica negativo', () => {
 
     for (const lote of estado.lotes) expect(lote.valor).toBeGreaterThan(0)
     expect(invarianteFecha(estado)).toBe(true)
+  })
+})
+
+// --- D1: o troco é só sobre o que foi PAGO (os mesmos casos de `supabase/testes/troco_so_sobre_o_pago.sql`) -----
+
+describe('D1: o troco é só sobre o que foi pago', () => {
+  /** A Ana com 40 de troco para gastar na pizzaria, e a pizzaria com crédito para dar. */
+  function comTrocoParaGastar(): Estado {
+    const estado = cena()
+    depositar(estado, 'pizzaria', 1000)
+    darCashback(estado, 'pizzaria', 'ana', 200, { presencial: true, restrito: true }) // 20% de 200 = 40, só da pizzaria
+    return estado
+  }
+
+  /** Cobra e confirma: compra `compra`, `cash` de troco usado. */
+  function cobrarEConfirmar(estado: Estado, compra: number, cash: number) {
+    const pedido = pedirPagamento(estado, 'pizzaria', 'ana', compra, cash)
+    confirmarPagamento(estado, pedido.id)
+    return pedido
+  }
+
+  it('o valor pago é a compra menos o troco usado, nunca negativo', () => {
+    expect(valorPagoDaCobranca(100, 30)).toBe(70)
+    expect(valorPagoDaCobranca(40, 40)).toBe(0)
+    expect(valorPagoDaCobranca(40.1, 40)).toBe(0.1)
+  })
+
+  it('a cobrança ainda não confirmada não espera troco nem dá troco', () => {
+    const estado = comTrocoParaGastar()
+    const pedido = pedirPagamento(estado, 'pizzaria', 'ana', 100, 30)
+    expect(cobrancasEsperandoTroco(estado, 'pizzaria')).toHaveLength(0)
+    expect(() => darTrocoDaCobranca(estado, 'pizzaria', pedido.id)).toThrow(/não encontrada/)
+  })
+
+  it('confirmada, espera o troco, e o troco sai sobre o valor pago (100 - 30 = 70)', () => {
+    const estado = comTrocoParaGastar()
+    const pedido = cobrarEConfirmar(estado, 100, 30)
+
+    const esperando = cobrancasEsperandoTroco(estado, 'pizzaria')
+    expect(esperando).toHaveLength(1)
+    expect(valorPagoDaCobranca(esperando[0].valorCompra, esperando[0].valorEmCash)).toBe(70)
+
+    const antes = saldo(estado, contaCredito('pizzaria'))
+    const lancamento = darTrocoDaCobranca(estado, 'pizzaria', pedido.id)
+    // 20% (a pizzaria) de 70 = 14: a compra do lançamento é 70, não 100.
+    expect(lancamento.valorCompra).toBe(70)
+    expect(lancamento.valor).toBe(14)
+    expect(saldo(estado, contaCredito('pizzaria'))).toBe(antes - 14)
+    expect(invarianteFecha(estado)).toBe(true)
+  })
+
+  it('pedir o troco da mesma cobrança de novo devolve o mesmo lançamento, sem dar outra vez', () => {
+    const estado = comTrocoParaGastar()
+    const pedido = cobrarEConfirmar(estado, 100, 30)
+    const um = darTrocoDaCobranca(estado, 'pizzaria', pedido.id)
+    const credito = saldo(estado, contaCredito('pizzaria'))
+    const dois = darTrocoDaCobranca(estado, 'pizzaria', pedido.id)
+
+    expect(dois.id).toBe(um.id)
+    expect(saldo(estado, contaCredito('pizzaria'))).toBe(credito)
+    expect(estado.lancamentos.filter((l) => l.tipo === 'cashback' && l.valorCompra === 70)).toHaveLength(1)
+    expect(cobrancasEsperandoTroco(estado, 'pizzaria')).toHaveLength(0)
+  })
+
+  it('a cobrança guarda de onde veio o troco (é por aqui que o estorno acha a compra)', () => {
+    const estado = comTrocoParaGastar()
+    const pedido = cobrarEConfirmar(estado, 100, 30)
+    const lancamento = darTrocoDaCobranca(estado, 'pizzaria', pedido.id)
+    const guardada = estado.pagamentosConfirmados.find((p) => p.id === pedido.id)
+    expect(guardada?.trocoLancamentoId).toBe(lancamento.id)
+    expect(guardada?.trocoResolvidoEm).toBe(HOJE)
+  })
+
+  it('dispensar fecha a pendência sem mexer em dinheiro, e não se dá nem se dispensa depois', () => {
+    const estado = comTrocoParaGastar()
+    const pedido = cobrarEConfirmar(estado, 100, 30)
+    const credito = saldo(estado, contaCredito('pizzaria'))
+
+    dispensarTroco(estado, 'pizzaria', pedido.id)
+
+    expect(saldo(estado, contaCredito('pizzaria'))).toBe(credito)
+    expect(cobrancasEsperandoTroco(estado, 'pizzaria')).toHaveLength(0)
+    expect(() => darTrocoDaCobranca(estado, 'pizzaria', pedido.id)).toThrow(/já decidiu não dar troco/)
+    expect(() => dispensarTroco(estado, 'pizzaria', pedido.id)).toThrow(/já foi resolvido/)
+  })
+
+  it('a compra paga toda em troco não espera troco, e dar troco dela é recusado', () => {
+    const estado = comTrocoParaGastar()
+    const pedido = cobrarEConfirmar(estado, 40, 40)
+    expect(cobrancasEsperandoTroco(estado, 'pizzaria')).toHaveLength(0)
+    expect(() => darTrocoDaCobranca(estado, 'pizzaria', pedido.id)).toThrow(/toda em troco/)
+  })
+
+  it('a cobrança é da loja que cobrou: a outra loja não a vê nem a resolve', () => {
+    const estado = comTrocoParaGastar()
+    depositar(estado, 'padaria', 500)
+    const pedido = cobrarEConfirmar(estado, 100, 30)
+
+    expect(cobrancasEsperandoTroco(estado, 'padaria')).toHaveLength(0)
+    expect(() => darTrocoDaCobranca(estado, 'padaria', pedido.id)).toThrow(/não encontrada/)
+    expect(() => dispensarTroco(estado, 'padaria', pedido.id)).toThrow(/não encontrada/)
+  })
+
+  it('a espera dura o dia da confirmação: no dia seguinte a pendência some', () => {
+    const estado = comTrocoParaGastar()
+    cobrarEConfirmar(estado, 100, 30)
+    expect(cobrancasEsperandoTroco(estado, 'pizzaria')).toHaveLength(1)
+    avancarDias(estado, 1)
+    expect(cobrancasEsperandoTroco(estado, 'pizzaria')).toHaveLength(0)
+  })
+
+  it('o mundo salvo antes da D1 (sem a lista das confirmadas) continua funcionando', () => {
+    const estado = comTrocoParaGastar()
+    delete (estado as Partial<Estado>).pagamentosConfirmados
+    expect(cobrancasEsperandoTroco(estado, 'pizzaria')).toHaveLength(0)
+    cobrarEConfirmar(estado, 100, 30)
+    expect(cobrancasEsperandoTroco(estado, 'pizzaria')).toHaveLength(1)
   })
 })

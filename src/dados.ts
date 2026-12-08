@@ -19,7 +19,7 @@
 
 import { createClient } from '@supabase/supabase-js'
 import type { Carteira, CobrancaDoCliente, Lancamento, LojaDaRede } from './carteira/estado'
-import type { Cliente, Cobranca, MinhaLoja } from './balcao/estado'
+import type { Cliente, Cobranca, CompraConfirmada, MinhaLoja } from './balcao/estado'
 import type { Achado, LojaAdmin, Painel, SaquePedido } from './admin/estado'
 import type { CarteirinhaDoClube, QrDaCarteirinha } from './carteirinha/estado'
 import type { Recarga, RecargaAdmin, RecargaCriada } from './recarga/estado'
@@ -64,6 +64,10 @@ const FRASES: Record<string, string> = {
   valor_invalido: 'Esse valor não serve.',
   cobranca_nao_encontrada: 'Essa cobrança já foi confirmada ou cancelada. A lista foi atualizada.',
   cash_passa_da_compra: 'O troco não pode passar do valor da compra.',
+  // D1 (0029): o troco é só sobre o que foi pago.
+  troco_da_cobranca_pendente: `Este cliente pagou parte da compra com ${MARCA.moeda}. Dê o ${MARCA.moeda} pelo botão da lista "Compras para dar o ${MARCA.moeda}": ele sai só sobre o que foi pago.`,
+  troco_ja_resolvido: `O ${MARCA.moeda} dessa compra já foi resolvido. A lista foi atualizada.`,
+  compra_toda_em_troco: `Essa compra foi paga toda em ${MARCA.moeda}, então não sobra valor pago para render ${MARCA.moeda}.`,
   so_admin: 'Esta conta não é de administrador.',
   empresa_do_qrunico_nao_encontrada: 'Essa empresa não está mais ativa no QR Único.',
   loja_do_catalogo_nao_encontrada: 'Essa loja não existe mais no Catálogo Online.',
@@ -273,6 +277,33 @@ export async function lerCobrancas(): Promise<Cobranca[]> {
   const { data, error } = await cliente().rpc('cash_balcao_pendentes')
   if (error) throw error
   return (data as Cobranca[] | null) ?? []
+}
+
+/** As compras pagas com troco que o cliente já confirmou e esperam o troco novo (D1: sobre o valor pago). */
+export async function lerConfirmadas(): Promise<CompraConfirmada[]> {
+  const { data, error } = await cliente().rpc('cash_balcao_confirmadas')
+  if (error) throw error
+  return (data as CompraConfirmada[] | null) ?? []
+}
+
+/**
+ * Dá o troco da compra que o cliente confirmou. NÃO leva valor: o banco calcula o que foi pago (compra menos o
+ * troco usado) e é ele que manda. A chave de idempotência é a da própria cobrança.
+ */
+export async function darTrocoDaCobranca(cobrancaId: string, validacaoId: string | null = null): Promise<void> {
+  const { error } = await cliente().rpc('cash_balcao_dar_troco_da_cobranca', {
+    p_pagamento: cobrancaId,
+    p_restrito: false,
+    p_chave: `troco-da-cobranca:${cobrancaId}`,
+    p_validacao: validacaoId,
+  })
+  if (error) throw error
+}
+
+/** A loja escolhe não dar troco naquela compra. */
+export async function dispensarTroco(cobrancaId: string): Promise<void> {
+  const { error } = await cliente().rpc('cash_balcao_dispensar_troco', { p_pagamento: cobrancaId })
+  if (error) throw error
 }
 
 export async function lerExtratoDaLoja(): Promise<Lancamento[]> {

@@ -11,7 +11,7 @@
 // ---------------------------------------------------------------------------
 
 import type { Carteira, CobrancaDoCliente, Lancamento, LojaDaRede } from './carteira/estado'
-import type { Cliente, Cobranca, MinhaLoja } from './balcao/estado'
+import type { Cliente, Cobranca, CompraConfirmada, MinhaLoja } from './balcao/estado'
 import type { Achado, LojaAdmin, Painel, SaquePedido } from './admin/estado'
 import type { CarteirinhaDoClube, QrDaCarteirinha } from './carteirinha/estado'
 import type { Recarga, RecargaAdmin, RecargaCriada } from './recarga/estado'
@@ -48,6 +48,12 @@ export interface Repositorio {
   darCashback(clienteId: string, valorDaCompra: number, validacaoId: string | null): Promise<void>
   pedirPagamento(clienteId: string, valorDaCompra: number, valorEmCash: number): Promise<void>
   lerCobrancas(): Promise<Cobranca[]>
+  /** D1: as compras pagas com troco que o cliente já confirmou e esperam o troco novo (sobre o valor pago). */
+  lerConfirmadas(): Promise<CompraConfirmada[]>
+  /** D1: dá o troco da compra confirmada. Não leva valor: quem calcula o que foi pago é o banco. */
+  darTrocoDaCobranca(cobrancaId: string, validacaoId?: string | null): Promise<void>
+  /** D1: a loja escolhe não dar troco naquela compra. */
+  dispensarTroco(cobrancaId: string): Promise<void>
   lerExtratoDaLoja(): Promise<Lancamento[]>
   pedirSaque(valor: number): Promise<void>
   /** A recarga por Pix (19/11): abre o Pix do valor pedido (mínimo R$ 100). */
@@ -100,6 +106,9 @@ export const repositorioDoBanco: Repositorio = {
   darCashback: banco.darCashback,
   pedirPagamento: banco.pedirPagamento,
   lerCobrancas: banco.lerCobrancas,
+  lerConfirmadas: banco.lerConfirmadas,
+  darTrocoDaCobranca: banco.darTrocoDaCobranca,
+  dispensarTroco: banco.dispensarTroco,
   lerExtratoDaLoja: banco.lerExtratoDaLoja,
   pedirSaque: banco.pedirSaque,
   eSoAdmin: banco.eSoAdmin,

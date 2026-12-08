@@ -25,6 +25,7 @@ import {
   tetoDaCobranca,
   type Cliente,
   type Cobranca,
+  type CompraConfirmada,
   type Lancamento,
   type MinhaLoja,
 } from './estado'
@@ -36,6 +37,10 @@ export interface AcoesDoBalcao {
   lerCodigo(codigo: string): Promise<void>
   darCashback(valorDaCompra: number): Promise<void>
   cobrar(valorDaCompra: number, valorEmCash: number): Promise<void>
+  /** D1: dá o troco da compra que o cliente confirmou. Não leva valor: o banco calcula o que foi pago. */
+  darTrocoDaCobranca(cobrancaId: string): Promise<void>
+  /** D1: a loja escolhe não dar troco naquela compra. */
+  dispensarTroco(cobrancaId: string): Promise<void>
   pedirSaque(valor: number): Promise<void>
   limparAtendimento(): void
   escolher(modo: ModoDoAtendimento): void
@@ -59,6 +64,8 @@ export interface DadosDoBalcao {
   cliente: Cliente | null
   modo: ModoDoAtendimento
   cobrancas: Cobranca[]
+  /** D1: as compras pagas com troco que o cliente já confirmou e esperam o troco novo. */
+  confirmadas: CompraConfirmada[]
   extrato: Lancamento[]
   camera: EstadoDaCamera
   erro: string | null
@@ -335,7 +342,17 @@ function cartaoDoAtendimento(
   pilula.append(fazerBotao('dar', `Dar ${MARCA.moeda}`), fazerBotao('cobrar', 'Cobrar'))
   s.appendChild(pilula)
 
-  if (d.modo === 'dar') {
+  const esperando = d.confirmadas.filter((c) => c.cliente_id === cliente.cliente_id)
+  if (d.modo === 'dar' && esperando.length > 0) {
+    // D1 (0029): este cliente pagou parte da compra com troco e o troco novo ainda não saiu. O banco recusa o valor
+    // digitado; a tela nem oferece o campo, e manda para a lista (o valor pago é o do banco: compra menos o troco usado).
+    s.appendChild(
+      el('p', {
+        classe: 'ca-dica',
+        texto: `${cliente.nome} pagou parte da compra com ${MARCA.moeda}. O ${MARCA.moeda} novo sai só sobre o que foi pago: use a lista "${TITULO_DAS_CONFIRMADAS}", logo abaixo.`,
+      }),
+    )
+  } else if (d.modo === 'dar') {
     // Loja de "desconto + troco" (19/11): o vendedor dá o desconto no caixa e digita o que o cliente PAGOU; o troco é
     // o percentual sobre esse valor.
     const desconto = Number(loja.desconto_no_caixa) || 0
@@ -423,6 +440,53 @@ function cartaoDoAtendimento(
   return s
 }
 
+const TITULO_DAS_CONFIRMADAS = `Compras para dar o ${MARCA.moeda}`
+
+/**
+ * D1: as compras que o cliente confirmou com troco. O valor pago e o troco que ele rende são do banco (compra menos
+ * o troco usado); o vendedor só escolhe: dar ou não dar. Nada de digitar.
+ */
+function cartaoDasConfirmadas(
+  confirmadas: CompraConfirmada[],
+  loja: MinhaLoja,
+  acoes: AcoesDoBalcao,
+  d: DadosDoBalcao,
+): HTMLElement | null {
+  if (confirmadas.length === 0) return null
+  const s = el('section', { classe: 'ca-cartao ca-confirmadas' })
+  s.appendChild(el('h2', { texto: TITULO_DAS_CONFIRMADAS }))
+  s.appendChild(
+    el('p', {
+      classe: 'ca-dica',
+      texto: `Quem usa ${MARCA.moeda} não ganha ${MARCA.moeda} em cima do ${MARCA.moeda}: o novo sai só sobre o que foi pago em dinheiro, Pix ou cartão.`,
+    }),
+  )
+  const lista = el('ul', { classe: 'ca-lista' })
+  for (const c of confirmadas) {
+    const rende = cashbackDaCompra(c.valor_pago, loja.cashback_percentual)
+    const faltaCredito = rende > loja.credito
+    const dar = el('button', { classe: 'ca-botao', texto: `Dar ${emReais(rende)} de ${MARCA.moeda}` })
+    dar.disabled = d.ocupado || rende <= 0 || faltaCredito
+    dar.addEventListener('click', () => void acoes.darTrocoDaCobranca(c.id))
+    const dispensar = el('button', { classe: 'ca-link', texto: `Não dar ${MARCA.moeda}` })
+    dispensar.disabled = d.ocupado
+    dispensar.addEventListener('click', () => void acoes.dispensarTroco(c.id))
+    lista.appendChild(
+      el('li', {}, [
+        el('strong', { texto: c.cliente_nome }),
+        el('span', {
+          texto: ` usou ${emReais(c.valor_em_cash)} de ${MARCA.moeda} numa compra de ${emReais(c.valor_compra)} e pagou ${emReais(c.valor_pago)}.`,
+        }),
+        faltaCredito ? el('span', { classe: 'ca-erro', texto: ` Faltou crédito: a loja tem ${emReais(loja.credito)} para dar.` }) : null,
+        dar,
+        dispensar,
+      ]),
+    )
+  }
+  s.appendChild(lista)
+  return s
+}
+
 function cartaoDasCobrancas(cobrancas: Cobranca[]): HTMLElement | null {
   if (cobrancas.length === 0) return null
   const s = el('section', { classe: 'ca-cartao' })
@@ -494,6 +558,8 @@ export function desenharBalcao(onde: HTMLElement, d: DadosDoBalcao, acoes: Acoes
   onde.appendChild(
     d.cliente ? cartaoDoAtendimento(d.cliente, tela.loja, acoes, d) : cartaoDeLeitura(acoes, d),
   )
+  const confirmadas = cartaoDasConfirmadas(d.confirmadas, tela.loja, acoes, d)
+  if (confirmadas) onde.appendChild(confirmadas)
   const cobrancas = cartaoDasCobrancas(d.cobrancas)
   if (cobrancas) onde.appendChild(cobrancas)
   onde.appendChild(cartaoDoExtrato(d.extrato))
