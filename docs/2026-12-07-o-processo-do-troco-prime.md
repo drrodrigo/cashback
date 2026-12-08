@@ -88,8 +88,9 @@ confere na aprovação e muda no `/admin`:
 |---|---|---|
 | **Só troco** | troco T% sobre o valor pago | paga **100**, ganha **+20** (com T = 20%) |
 | **Desconto no caixa + troco** | a loja tira D% do preço (ela aplica, no caixa); o troco é T% sobre o **valor já com desconto** | paga **90**, ganha **+9** (D = 10%, T = 10%) |
+| **Troco + pontos fixos por compra** (D3, 08/12) | além do percentual, a loja dá **+X de troco fixo** em cada compra, com compra mínima opcional | paga **100**, ganha **+15** (T = 10%, fixo X = 5) |
 
-Trava: **D + T não passa de 100%**. O desconto no caixa a loja aplica no preço; o Troco Prime só **guarda e mostra** (o
+Trava: **D + T não passa de 100%** (o fixo é à parte: vale de R$ 0 a R$ 1.000, e com mínimo ele não passa do mínimo). O desconto no caixa a loja aplica no preço; o Troco Prime só **guarda e mostra** (o
 balcão diz "dá 10% de desconto no caixa e ainda devolve 10% em troco" e pede o valor **pago**). O troco, esse sim, sai do
 **crédito** que a loja carregou: por isso a loja não consegue fraudar, já que para dar 1.000 ela depositou 1.000. Sem
 crédito, o balcão avisa antes ("Faltou crédito: a loja tem R$ X para dar") e não deixa lançar.
@@ -98,9 +99,13 @@ crédito, o balcão avisa antes ("Faltou crédito: a loja tem R$ X para dar") e 
 loja na emissão, pago adiantado; o que o cliente não usa e vence vai para o **fundo da rede**. A casa não fica com nada
 disso.
 
-## 5. O que ainda não está estruturado (e a recomendação)
+## 5. O que não estava estruturado (e a recomendação)
 
-Procurei no código e nas 24 migrations. Estas são as quatro coisas **sem regra**, e a cada uma a minha recomendação.
+Procurei no código e nas 24 migrations. Estas eram as quatro coisas **sem regra**, e a cada uma a minha recomendação.
+
+> **08/12:** ele aprovou as recomendações ("Ok") e **D1, D2 e D3 estão programadas e testadas**, na ordem, no repositório e
+> no banco de mentira (migrations `0029`, `0030` e `0031`). **Ainda não estão no ar:** o banco de verdade só muda com a
+> palavra dele. O que cada uma ficou fazendo e o que decidi onde a recomendação não dizia está abaixo, em **Como ficou**.
 
 ### 🔴 D1. Troco sobre a compra paga **com troco**
 
@@ -112,6 +117,11 @@ ou sobre 30, e o sistema aceita qualquer um.
   ganha troco em cima do troco. É a regra mais simples de explicar, evita o ponto girando sozinho dentro da loja, e é a
   que o exemplo do site já sugere ("você paga 70 e usa 30").
 - **Para pôr no sistema:** depois de confirmada a cobrança, o balcão já preenche o "valor pago" com compra − troco usado.
+- **Como ficou (`0029`):** quem calcula é o **banco**, não o vendedor: o valor pago sai da cobrança que o cliente confirmou
+  (compra − troco usado). Enquanto houver cobrança confirmada esperando o troco, a porta do balcão que aceita valor
+  digitado **recusa** (`troco_da_cobranca_pendente`), e o balcão mostra a lista **"Compras para dar o troco"** com o botão
+  "Dar R$ X" (e "Não dar troco", para a loja que escolhe não dar naquela compra). Compra paga toda em troco não deixa pendência. O balcão olha de novo a cada
+  4 segundos enquanto há cobrança aberta.
 
 ### 🔴 D2. Estorno (o cliente devolve a compra)
 
@@ -122,6 +132,13 @@ com o cliente.
   (primeiro do "juntando", depois do "liberado") e devolve ao **crédito da loja**. **O que o cliente já gastou, a loja
   absorve** (não se cobra o cliente nem se deixa o saldo negativo). Fica registrado no extrato como "estorno", com o
   motivo.
+- **Como ficou (`0030`):** no balcão, o cartão **"Compra devolvida? Estorne o troco"** lista os trocos que a loja deu, e o
+  "Estornar" pede o motivo. O estorno tira do cliente o que ele ainda tem **daquela loja** (começando pelos lotes mais
+  novos, o mais provável de ser o da compra devolvida), devolve ao crédito da loja e o que já foi gasto a loja absorve.
+  **Decisões minhas, onde a recomendação não dizia** (ele confirma ou muda, uma linha cada): o prazo é de **30 dias**
+  depois do lançamento (depois, a loja fala com a administração); o **motivo é obrigatório** (3 a 200 letras); o estorno
+  é do troco **inteiro** (sem devolução parcial); o troco que o cliente **usou** para pagar a compra devolvida **não volta**
+  para ele.
 
 ### 🔴 D3. Pontos fixos (o "10% + 5 pontos")
 
@@ -131,6 +148,14 @@ Regra nova, dita por ele em 19/11 (*"eu dou 10% mais 5 (...) todo produto que vo
 - **Recomendo começar por compra**: "+X de troco fixo por compra", com um valor mínimo de compra opcional (para não dar 5
   numa compra de 6). Sai do crédito da loja como o resto, e é uma **terceira forma** na tabela da seção 4.
 - **Por produto** só faz sentido onde existe a lista de produtos (a loja do Catálogo): fica para depois.
+- **Como ficou (`0031`):** o administrador, na lista das lojas, ganhou **"Troco fixo por compra (R$)"** e **"Compra mínima
+  para o fixo (R$)"** (vazio = sem). O fixo entra **no mesmo lançamento** do troco ("rendeu 15 (5,00 fixos da loja)"), então o
+  estorno da D2 já o devolve junto. O balcão soma o fixo na prévia ("ganha R$ 25,00 ... inclui R$ 5,00 fixos da loja").
+  **Decisões minhas, onde a recomendação não dizia:** o fixo vai de R$ 0 a R$ 1.000 e o mínimo até R$ 100.000 (trava contra
+  erro de digitação); com mínimo, o fixo não passa do mínimo; o **mínimo é "a partir de"** e olha o valor **pago** (D1); o
+  percentual continua obrigatório (a loja de "só fixo" ainda não existe); o troco inteiro nunca passa do valor da compra
+  (numa compra menor que o fixo, a loja dá a compra toda). **Fica de fora, de propósito:** a lista "Onde ganhar troco" (QR
+  Bio) e o mapa ainda **não mostram o "+X fixo"**, porque mexer nesse contrato é avisar a conversa do QR Bio antes.
 
 ### 🟡 D4. Fica como está (só confirmar)
 
@@ -152,9 +177,9 @@ quanto**, e **contador e advogado antes do primeiro depósito**.
 | Desconto no caixa + troco (as duas formas) | **feito** (`0023`) |
 | Vencimento automático | **feito** (todo dia, 04:11 em Brasília) |
 | Banco hoje | **0 lojas, 2 clientes, 0 lançamentos**: ninguém usou ainda |
-| D1 (troco sobre compra paga com troco), D2 (estorno), D3 (pontos fixos) | 🔴 **sem regra** |
+| D1 (troco só sobre o pago), D2 (estorno), D3 (pontos fixos) | 🟡 **programado e testado no banco de mentira (08/12); falta o OK dele para o banco de verdade** |
 | Aviso de vencimento, mensalidade | 🔴 **sem regra** (dele) |
 
-**Ordem que recomendo** para programar, depois do OK dele: **D1** (pequena, só o balcão), **D2** (função nova no banco, com
-a regra nos dois motores), **D3** (depois de ele dizer "por compra"). Mexer no banco é migration: primeiro no banco de
-mentira, e só ir para a produção com o OK dele.
+**Ordem em que foram programadas (08/12):** **D1** (`0029`), **D2** (`0030`), **D3** (`0031`). Cada uma foi para o banco de
+mentira primeiro, com defeitos plantados para provar que o teste pega. **Para o banco de verdade, só com o OK dele**, e na
+mesma ordem (a `0031` mexe na função que a `0029` já tinha mudado).
