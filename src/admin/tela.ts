@@ -359,7 +359,7 @@ function cartaoDaBusca(acoes: AcoesDoAdmin, d: DadosDoAdmin): HTMLElement {
   if (d.achados !== null) {
     if (d.achados.length === 0) {
       s.appendChild(
-        el('p', { classe: 'ca-dica', texto: `Nada com "${d.busca}". Use pelo menos 3 letras do nome, sem o "Ltda".` }),
+        el('p', { classe: 'ca-dica', texto: `Nada com "${d.busca}". Digite pelo menos 3 letras do nome da loja (junto ou separado, sem o "Ltda").` }),
       )
     } else {
       const lista = el('ul', { classe: 'ca-lista' })
