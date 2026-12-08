@@ -9,6 +9,7 @@
 // ---------------------------------------------------------------------------
 
 import { tituloComIcone } from '../lib/marcaNaTela'
+import { campoDeSenha } from '../lib/campoDeSenha'
 import { MARCA } from '../marca'
 import {
   dataCurta,
@@ -166,16 +167,12 @@ function telaEntrar(acoes: Acoes, d: Dados): HTMLElement {
   email.required = true
   email.placeholder = 'seu@email.com'
   email.setAttribute('aria-label', 'E-mail')
-  const senha = el('input')
-  senha.type = 'password'
-  senha.required = true
-  senha.placeholder = 'sua senha'
-  senha.setAttribute('aria-label', 'Senha')
+  const { caixa: caixaDaSenha, entrada: senha } = campoDeSenha()
   const botao = el('button', { classe: 'ca-botao', texto: d.ocupado ? 'Entrando…' : 'Entrar' })
   botao.type = 'submit'
   botao.disabled = d.ocupado
 
-  form.append(email, senha, botao)
+  form.append(email, caixaDaSenha, botao)
   form.addEventListener('submit', (e) => {
     e.preventDefault()
     void acoes.entrar(email.value, senha.value)
