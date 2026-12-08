@@ -88,12 +88,12 @@ arquivos na ordem e a produção não tinha a mesma ordem.
 
 ```bash
 npm install                 # na 1a vez precisa de --legacy-peer-deps (ver vitest.config.ts)
-npm test                    # 383 testes (o motor, as telas, o /app e o /beta, a carteirinha, a logo, a recarga, o cadastro, o site, as travas)
+npm test                    # 387 testes (o motor, as telas, o /app e o /beta, a carteirinha, a logo, a recarga, o cadastro, o site, as travas)
 npm run build               # com as VITE_*; sem elas o `assets/dados-*.js` sai com 2,8 kB
                             # em vez de 219 kB (olhe ESSE arquivo, não o index-*.js)
 npm run dev
 
-bash scripts/banco-de-mentira.sh --testes   # 239 passos num Postgres descartável, de graça
+bash scripts/banco-de-mentira.sh --testes   # 252 passos num Postgres descartável, de graça
 ```
 
 ## O banco é COMPARTILHADO, e isso tem regras
@@ -241,6 +241,7 @@ migração de dado de gente:
      ("Variedadesdanet", "Bar do Cris", "bardocris filial 2" acham a mesma loja), olha também o **endereço** da loja no
      Catálogo (`slug`) e o **apelido** da empresa do QR Único, e mostra a loja de **teste** do Catálogo, marcada "(loja de
      teste)" (antes ela ficava escondida; voltar é uma linha no ramo do Catálogo). O mínimo de 3 conta letras e números. **No ar desde 08/12** (`cash_0032_busca_de_loja_sem_espaco`, md5 igual ao banco de mentira). O percentual já vem escrito: o desconto do Clube que a loja do Catálogo declara, senão 10%.
+   🟢 **O "Vincular" já faz a loja nascer parceira ATIVA do Clube** (`0033`, **no ar desde 08/12**, com o "pode corrigir e por no ar" dele): o botão chama `cash_admin_vincular_loja`, que liga a loja e chama `cash.garantir_parceiro_do_clube` (dono = dono da loja no Catálogo; no QR Único, a conta com o mesmo e-mail). Uma transação só. 🔴 **Só o administrador DO CLUBE consegue** (o Clube é quem cadastra o parceiro): o administrador só da casa recebe "Para aprovar ou vincular uma loja, entre com a conta de administrador do Clube Prime" e nada fica pela metade. Medido: na casa há 1 administrador das duas coisas. Não chame `cash_admin_ligar_loja_do_catalogo` nem `cash_admin_vincular_qrunico` direto da tela (a trava `src/vincularLoja.test.ts` reprova).
    - **Depósito em dois passos:** "Registrar depósito" só prepara; a confirmação diz valor e loja por extenso (trava
      falsificada em `src/admin/tela.test.ts`).
    - Saques pedidos (marcar pago / recusar), a conferência da rede ("bate" / "NÃO BATE") e "vencer agora".
@@ -251,7 +252,7 @@ migração de dado de gente:
 6. ~~O vencimento automático~~: **feito em 19/11**, rotina `troco-prime-vencer` (04:11 em Brasília). Falta o **aviso** de
    vencimento (7 e 2 dias): precisa de um canal (push do QR Bio, WhatsApp ou e-mail).
 7. O primeiro parceiro de verdade (zero loja, zero cliente em 19/11).
-8. ~~A loja vinculada não lê a carteirinha~~: **resolvido em 22/11 pelo cadastro (`0028`)**: a loja aprovada vira parceira ativa do Clube (ver "O cadastro da loja"). O que segue é o retrato de 19/11. 🔴 **A loja vinculada pelo Catálogo ou pelo QR Único NÃO lê a carteirinha do Clube** (medido em 19/11, no banco vivo):
+8. ~~A loja vinculada não lê a carteirinha~~: **resolvido em 22/11 pelo cadastro (`0028`) e, para o "Vincular" direto do `/admin`, em 08/12 (`0033`)**: a loja aprovada ou vinculada vira parceira ativa do Clube (ver "O cadastro da loja"). O que segue é o retrato de 19/11. 🔴 **A loja vinculada pelo Catálogo ou pelo QR Único NÃO lê a carteirinha do Clube** (medido em 19/11, no banco vivo):
    `cash_balcao_ler_carteirinha` chama `clube.ler_carteirinha(parceiro, token)`, e o Clube só deixa ler o **dono de um
    parceiro ATIVO do Clube** (`clube.parceiros.dono_id = auth.uid()`, `ativo`). A loja que nasceu no `/admin` pelo
    Catálogo ou pelo QR Único não tem `clube_parceiro_id`: o balcão dela dá `loja_sem_carteirinha` (desde 19/11 com frase
