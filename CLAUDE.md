@@ -88,7 +88,7 @@ arquivos na ordem e a produção não tinha a mesma ordem.
 
 ```bash
 npm install                 # na 1a vez precisa de --legacy-peer-deps (ver vitest.config.ts)
-npm test                    # 382 testes (o motor, as telas, o /app e o /beta, a carteirinha, a logo, a recarga, o cadastro, o site, as travas)
+npm test                    # 383 testes (o motor, as telas, o /app e o /beta, a carteirinha, a logo, a recarga, o cadastro, o site, as travas)
 npm run build               # com as VITE_*; sem elas o `assets/dados-*.js` sai com 2,8 kB
                             # em vez de 219 kB (olhe ESSE arquivo, não o index-*.js)
 npm run dev
@@ -240,7 +240,7 @@ migração de dado de gente:
      está vinculado. 🟢 **Desde a `0032` (08/12) ela casa o nome COMO ELE ESCREVE**: sem espaço, hífen, acento nem maiúscula
      ("Variedadesdanet", "Bar do Cris", "bardocris filial 2" acham a mesma loja), olha também o **endereço** da loja no
      Catálogo (`slug`) e o **apelido** da empresa do QR Único, e mostra a loja de **teste** do Catálogo, marcada "(loja de
-     teste)" (antes ela ficava escondida; voltar é uma linha no ramo do Catálogo). O mínimo de 3 conta letras e números. O percentual já vem escrito: o desconto do Clube que a loja do Catálogo declara, senão 10%.
+     teste)" (antes ela ficava escondida; voltar é uma linha no ramo do Catálogo). O mínimo de 3 conta letras e números. **No ar desde 08/12** (`cash_0032_busca_de_loja_sem_espaco`, md5 igual ao banco de mentira). O percentual já vem escrito: o desconto do Clube que a loja do Catálogo declara, senão 10%.
    - **Depósito em dois passos:** "Registrar depósito" só prepara; a confirmação diz valor e loja por extenso (trava
      falsificada em `src/admin/tela.test.ts`).
    - Saques pedidos (marcar pago / recusar), a conferência da rede ("bate" / "NÃO BATE") e "vencer agora".
@@ -290,7 +290,7 @@ https://cashback-snowy.vercel.app/inicio. Medido no ar em 06/12: `trocoprime.com
   ganhar** → `https://www.qrbio.com.br/cadastro`; **Entrar** → `https://www.qrbio.com.br/entrar`; **Quero ser loja** →
   `/app#loja` (a loja continua no aplicativo do Troco Prime). A ponte do QR Bio (`public.qrbio_troco*`: ver, ativar,
   liberar, confirmar e lojas) está no banco desde 19/11; a tela de lá é da conversa do QR Bio.
-- 🟢 **O SITE JÁ DIZ (preparado em 08/12, ele: *"Troco Prime, a gente pode lançar que ele é um sistema de cashback do BipChat (...) ele está dentro do BipChat (...) a pessoa tem que ter o BipChat para participar. (...) E a loja tem que ter uma loja dentro da plataforma, que é o catálogo online, onde ela vai divulgar as ofertas"*):** título e topo são **"o cashback do BipeChat"**; o cliente é mandado a **baixar o BipeChat** (`https://www.bipechat.com.br/#baixar`) ou abri-lo no navegador (`/app`), e o site **não fala mais em QR Bio**; a **loja precisa estar no Catálogo Online** (aviso no topo, na parte "Cashback na sua loja" e nas dúvidas, com o botão **Criar minha loja no Catálogo Online** → `https://www.catalogoonline.net.br/cadastro`, e "Já tenho loja: quero ser loja" → `/app#loja`). A imagem do WhatsApp (`og-troco-prime.png`) foi refeita com o mesmo texto. 🔴 **Só publica com a palavra dele**: o BipeChat hoje só mostra o cartão de divulgação, sem saldo (a página do troco dentro dele ainda não existe), então quem clicar no site cai num app sem o saldo. O desenho de como ficaria lá dentro (cliente e loja) está num artefato privado da conversa de 08/12.
+- 🟢 **O SITE JÁ DIZ (NO AR desde 08/12, com o "pode por no ar" dele; ele: *"Troco Prime, a gente pode lançar que ele é um sistema de cashback do BipChat (...) ele está dentro do BipChat (...) a pessoa tem que ter o BipChat para participar. (...) E a loja tem que ter uma loja dentro da plataforma, que é o catálogo online, onde ela vai divulgar as ofertas"*):** título e topo são **"o cashback do BipeChat"**; o cliente é mandado a **baixar o BipeChat** (`https://www.bipechat.com.br/#baixar`) ou abri-lo no navegador (`/app`), e o site **não fala mais em QR Bio**; a **loja precisa estar no Catálogo Online** (aviso no topo, na parte "Cashback na sua loja" e nas dúvidas, com o botão **Criar minha loja no Catálogo Online** → `https://www.catalogoonline.net.br/cadastro`, e "Já tenho loja: quero ser loja" → `/app#loja`). A imagem do WhatsApp (`og-troco-prime.png`) foi refeita com o mesmo texto. 🔴 **Atenção:** o BipeChat hoje só mostra o cartão de divulgação, sem saldo (a página do troco dentro dele ainda não existe), então quem baixa o BipeChat pelo site cai num app sem o saldo; ele mandou publicar assim mesmo. O desenho de como ficaria lá dentro (cliente e loja) está num artefato privado da conversa de 08/12.
 - 🔴 **O CLIENTE ENTRA PELO BIPECHAT (ele, 08/12; muda a decisão de 06/12 acima, que fazia do QR Bio o cadastro principal):**
   *"Para entrar no Troco Prime, é pelo BipChat. Nós vamos como usuário final, BipChat. Tem que baixar o BipChat. Dentro do
   BipChat ele vai entrar com a conta dele do BipChat (...) Nós vamos criar dentro do BipChat o saldo. Ele vai ver o saldo,
