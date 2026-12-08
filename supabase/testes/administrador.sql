@@ -38,7 +38,16 @@ begin
   values (u_dono_cat, 'Açaí da Praça', 'acaidapraca', 'Lagoa Santa', 'MG', 10) returning id into cat_acai;
   insert into public.lojas (owner_id, nome, slug, excluida_em) values (u_qualquer, 'Açaí Velho', 'acaivelho', now());
   insert into public.lojas (owner_id, nome, slug, loja_teste) values (u_qualquer, 'Açaí Teste', 'acaiteste', true);
+  -- 0032: as lojas do pedido dele em 08/12. "Variedades da NET" é loja de teste no Catálogo (como na produção) e tem o
+  -- endereço sem espaço; o "Bar do Cris" tem duas filiais com o nome escrito de dois jeitos.
+  insert into public.lojas (owner_id, nome, slug, endereco_cidade, endereco_uf, loja_teste)
+  values (u_qualquer, 'Variedades da NET', 'variedadesdanet', 'Belo Horizonte', 'MG', true);
+  insert into public.lojas (owner_id, nome, slug) values (u_qualquer, 'Bar do Cris Filial 1', 'bardocris1');
+  insert into public.lojas (owner_id, nome, slug) values (u_qualquer, 'Bar do Cris - Filial 2', 'bardocris-2');
+  insert into public.lojas (owner_id, nome, slug, excluida_em) values (u_qualquer, 'Bar do Cris Apagado', 'bardocrisapagado', now());
 
+  -- 0032: a empresa cujo NOME não lembra o apelido (só o apelido, que não tem espaço, casa com "vovodoces").
+  insert into qrunico.users (name, nickname, email, is_company) values ('Doces da Vovó Maria', 'vovodoces2', 'vovo@doces.com', true);
   insert into qrunico.users (name, nickname, email, is_company) values ('Ótica Visão', 'oticavisao', 'Dono@Otica.com', true)
     returning id into qr_otica;
   -- Com o espaço no fim, como a produção guarda (medido em 19/11): o vínculo tem que copiar SEM ele.
@@ -81,15 +90,29 @@ begin
 
   perform set_config('teste.e_admin', 'on', true);
 
-  -- 3. A busca acha no Catálogo sem acento, e deixa de fora loja apagada e loja de teste.
+  -- 3. A busca acha no Catálogo sem acento, deixa de fora a loja apagada e MOSTRA a loja de teste, marcada.
   select count(*) into v_n from public.cash_admin_buscar_lojistas('acai') b where b.origem = 'catalogo';
-  select b.nome, b.cidade into v_txt, v_txt2 from public.cash_admin_buscar_lojistas('ACAI') b where b.origem = 'catalogo';
-  v_ok := v_n = 1 and v_txt = 'Açaí da Praça' and v_txt2 = 'Lagoa Santa';
+  select b.nome, b.cidade into v_txt, v_txt2 from public.cash_admin_buscar_lojistas('ACAI') b
+   where b.origem = 'catalogo' and b.nome = 'Açaí da Praça';
+  v_ok := v_n = 2 and v_txt = 'Açaí da Praça' and v_txt2 = 'Lagoa Santa';
   r := r || case when v_ok then '[ok]     ' else '[FALHOU] ' end
-         || 'a busca "acai" acha so a loja viva do Catalogo, com a cidade (' || v_n || ', ' || coalesce(v_txt,'nada') || ')' || E'\n';
+         || 'a busca "acai" acha as lojas vivas do Catalogo (a de teste junto), com a cidade (' || v_n || ', ' || coalesce(v_txt,'nada') || ')' || E'\n';
   if v_ok is not true then v_falhas := v_falhas + 1; end if;
 
-  select b.desconto_do_clube into v_num from public.cash_admin_buscar_lojistas('acai') b where b.origem = 'catalogo';
+  select count(*) into v_n from public.cash_admin_buscar_lojistas('acai') b where b.nome like 'Açaí Velho%';
+  v_ok := v_n = 0;
+  r := r || case when v_ok then '[ok]     ' else '[FALHOU] ' end
+         || 'a loja APAGADA do Catalogo continua fora da busca (' || v_n || ')' || E'\n';
+  if v_ok is not true then v_falhas := v_falhas + 1; end if;
+
+  select count(*), min(b.nome) into v_n, v_txt from public.cash_admin_buscar_lojistas('acai') b where b.nome like '%(loja de teste)';
+  v_ok := v_n = 1 and v_txt = 'Açaí Teste (loja de teste)';
+  r := r || case when v_ok then '[ok]     ' else '[FALHOU] ' end
+         || 'a loja de teste aparece marcada "(loja de teste)" (' || v_n || ', ' || coalesce(v_txt,'nada') || ')' || E'\n';
+  if v_ok is not true then v_falhas := v_falhas + 1; end if;
+
+  select b.desconto_do_clube into v_num from public.cash_admin_buscar_lojistas('acai') b
+   where b.origem = 'catalogo' and b.nome = 'Açaí da Praça';
   v_ok := v_num = 10;
   r := r || case when v_ok then '[ok]     ' else '[FALHOU] ' end
          || 'a busca traz o desconto do Clube da loja, para sugerir o percentual (' || coalesce(v_num::text,'nulo') || ')' || E'\n';
@@ -107,6 +130,61 @@ begin
   select count(*) into v_n from public.cash_admin_buscar_lojistas('ot');
   v_ok := v_n = 0;
   r := r || case when v_ok then '[ok]     ' else '[FALHOU] ' end || 'busca com menos de 3 letras volta vazia (' || v_n || ')' || E'\n';
+  if v_ok is not true then v_falhas := v_falhas + 1; end if;
+
+  -- 5b. 0032: o nome COMO ELE ESCREVE. O caso dele (08/12): "Variedadesdanet", junto, achava "Variedades da NET".
+  select count(*), min(b.nome), min(b.cidade) into v_n, v_txt, v_txt2
+    from public.cash_admin_buscar_lojistas('Variedadesdanet') b where b.origem = 'catalogo';
+  v_ok := v_n = 1 and v_txt = 'Variedades da NET (loja de teste)' and v_txt2 = 'Belo Horizonte';
+  r := r || case when v_ok then '[ok]     ' else '[FALHOU] ' end
+         || 'a busca "Variedadesdanet" (junto) acha "Variedades da NET", marcada de teste (' || v_n || ', ' || coalesce(v_txt,'nada') || ')' || E'\n';
+  if v_ok is not true then v_falhas := v_falhas + 1; end if;
+
+  -- O inverso: ele digita com espaço e o nome da loja é que não tem.
+  select count(*) into v_n from public.cash_admin_buscar_lojistas('doces da vovo maria') b where b.origem = 'qrunico';
+  v_ok := v_n = 1;
+  r := r || case when v_ok then '[ok]     ' else '[FALHOU] ' end
+         || 'a busca com espacos ("doces da vovo maria") acha o nome escrito com espacos (' || v_n || ')' || E'\n';
+  if v_ok is not true then v_falhas := v_falhas + 1; end if;
+
+  -- A filial: as duas lojas do "Bar do Cris", escritas de dois jeitos, e a apagada de fora.
+  select count(*) into v_n from public.cash_admin_buscar_lojistas('Bar do Cris') b where b.origem = 'catalogo';
+  select count(*) into v_uid_n from public.cash_admin_buscar_lojistas('bar do cris') b where b.nome like '%Apagado%';
+  v_ok := v_n = 2 and v_uid_n = 0;
+  r := r || case when v_ok then '[ok]     ' else '[FALHOU] ' end
+         || 'a busca "Bar do Cris" acha as 2 filiais e deixa a apagada de fora (' || v_n || ', ' || v_uid_n || ')' || E'\n';
+  if v_ok is not true then v_falhas := v_falhas + 1; end if;
+
+  select count(*), min(b.nome) into v_n, v_txt from public.cash_admin_buscar_lojistas('bardocris filial 2') b where b.origem = 'catalogo';
+  v_ok := v_n = 1 and v_txt = 'Bar do Cris - Filial 2';
+  r := r || case when v_ok then '[ok]     ' else '[FALHOU] ' end
+         || 'a busca "bardocris filial 2" acha so a filial 2, mesmo com o hifen no nome (' || v_n || ', ' || coalesce(v_txt,'nada') || ')' || E'\n';
+  if v_ok is not true then v_falhas := v_falhas + 1; end if;
+
+  -- O endereço da loja (slug) também vale: "bardocris2" só casa com o endereço ("bardocris-2"); o nome é "Bar do Cris - Filial 2".
+  select count(*) into v_n from public.cash_admin_buscar_lojistas('bardocris-2') b where b.origem = 'catalogo';
+  v_ok := v_n = 1;
+  r := r || case when v_ok then '[ok]     ' else '[FALHOU] ' end
+         || 'a busca pelo ENDERECO da loja ("bardocris-2") acha a loja (' || v_n || ')' || E'\n';
+  if v_ok is not true then v_falhas := v_falhas + 1; end if;
+
+  -- O apelido da empresa do QR Único: o nome é "Doces da Vovó Maria" e o apelido é "vovodoces2".
+  select count(*), min(b.nome) into v_n, v_txt from public.cash_admin_buscar_lojistas('vovodoces') b where b.origem = 'qrunico';
+  v_ok := v_n = 1 and v_txt = 'Doces da Vovó Maria';
+  r := r || case when v_ok then '[ok]     ' else '[FALHOU] ' end
+         || 'a busca pelo APELIDO ("vovodoces") acha a empresa do QR Unico (' || v_n || ', ' || coalesce(v_txt,'nada') || ')' || E'\n';
+  if v_ok is not true then v_falhas := v_falhas + 1; end if;
+
+  -- Só pontuação e espaço não é busca (três hifens não acham nada, nem tudo).
+  select count(*) into v_n from public.cash_admin_buscar_lojistas(' - - - ');
+  v_ok := v_n = 0;
+  r := r || case when v_ok then '[ok]     ' else '[FALHOU] ' end || 'busca so com espaco e pontuacao volta vazia (' || v_n || ')' || E'\n';
+  if v_ok is not true then v_falhas := v_falhas + 1; end if;
+
+  -- O limite de 3 conta letras e números, não o que ele digitou: "a - b" tem 5 caracteres e só 2 letras.
+  select count(*) into v_n from public.cash_admin_buscar_lojistas('o - t');
+  v_ok := v_n = 0;
+  r := r || case when v_ok then '[ok]     ' else '[FALHOU] ' end || 'o minimo de 3 conta letras, nao espacos ("o - t" volta vazio) (' || v_n || ')' || E'\n';
   if v_ok is not true then v_falhas := v_falhas + 1; end if;
 
   -- 6. Vincular a empresa do QR Único copia nome, cidade, UF e o e-mail EM MINÚSCULAS.

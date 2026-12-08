@@ -124,6 +124,33 @@ describe('o administrador, na demonstração', () => {
     expect((await admin.buscarLojistas('acai'))[0].vinculada).toBe(true)
   })
 
+  it('acha a loja pelo nome COMO ELE ESCREVE: junto, separado, com hífen ou pelo endereço (0032)', async () => {
+    const { admin } = tres()
+    await admin.entrarComo('admin@trocoprime.teste')
+    // O caso dele (08/12): "Variedadesdanet", junto, tem de achar "Variedades da NET".
+    expect((await admin.buscarLojistas('Variedadesdanet')).map((a) => a.nome)).toEqual(['Variedades da NET'])
+    // As filiais: o nome é escrito de dois jeitos ("Filial 1" e "- Filial 2") e a busca acha as duas.
+    expect((await admin.buscarLojistas('Bar do Cris')).map((a) => a.nome).sort()).toEqual([
+      'Bar do Cris - Filial 2',
+      'Bar do Cris Filial 1',
+    ])
+    expect((await admin.buscarLojistas('bardocris')).length).toBe(2)
+    expect((await admin.buscarLojistas('bardocris filial 2')).map((a) => a.nome)).toEqual(['Bar do Cris - Filial 2'])
+    // O endereço da loja (o "contato") só casa sem o hífen, como no banco.
+    expect((await admin.buscarLojistas('bardocris-2')).map((a) => a.nome)).toEqual(['Bar do Cris - Filial 2'])
+    // Maiúscula, acento e espaço de sobra não atrapalham.
+    expect((await admin.buscarLojistas('  AÇAÍ   da praça ')).map((a) => a.nome)).toEqual(['Açaí da Praça'])
+  })
+
+  it('o mínimo de 3 conta letras e números, não espaços nem pontuação (0032)', async () => {
+    const { admin } = tres()
+    await admin.entrarComo('admin@trocoprime.teste')
+    expect(await admin.buscarLojistas('ot')).toEqual([])
+    expect(await admin.buscarLojistas('o - t')).toEqual([])
+    expect(await admin.buscarLojistas(' - - - ')).toEqual([])
+    expect((await admin.buscarLojistas('o t i')).length).toBeGreaterThan(0)
+  })
+
   it('"Passar 30 dias" vence o troco liberado e manda para o fundo; recomeçar volta ao começo', async () => {
     const { cliente, admin } = tres()
     await cliente.entrarComo('bruno@trocoprime.teste')

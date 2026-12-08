@@ -88,12 +88,12 @@ arquivos na ordem e a produção não tinha a mesma ordem.
 
 ```bash
 npm install                 # na 1a vez precisa de --legacy-peer-deps (ver vitest.config.ts)
-npm test                    # 380 testes (o motor, as telas, o /app e o /beta, a carteirinha, a logo, a recarga, o cadastro, o site, as travas)
+npm test                    # 382 testes (o motor, as telas, o /app e o /beta, a carteirinha, a logo, a recarga, o cadastro, o site, as travas)
 npm run build               # com as VITE_*; sem elas o `assets/dados-*.js` sai com 2,8 kB
                             # em vez de 219 kB (olhe ESSE arquivo, não o index-*.js)
 npm run dev
 
-bash scripts/banco-de-mentira.sh --testes   # 229 passos num Postgres descartável, de graça
+bash scripts/banco-de-mentira.sh --testes   # 239 passos num Postgres descartável, de graça
 ```
 
 ## O banco é COMPARTILHADO, e isso tem regras
@@ -236,8 +236,11 @@ migração de dado de gente:
    (esperando "publica o clube"). Agora que a porta é o QR Bio, decidir se ele continua, e se passa a dizer "Troco Prime".
 4. ~~A porta no QR Bio~~: **no ar desde 19/11** (a `0019` e a ponte `qrbio_troco_*`; ver "O contrato com o QR Bio").
 5. ~~A tela do administrador~~: **feita em 19/11**, `/admin` (`admin.html`). Ele pediu: *"digita o nome dele lá e vincula"*.
-   - **Vincular lojista:** digita o nome; a busca olha no **Catálogo Online** e no **QR Único**, sem acento, e diz quem já
-     está vinculado. O percentual já vem escrito: o desconto do Clube que a loja do Catálogo declara, senão 10%.
+   - **Vincular lojista:** digita o nome; a busca olha no **Catálogo Online** e no **QR Único**, e diz quem já
+     está vinculado. 🟢 **Desde a `0032` (08/12) ela casa o nome COMO ELE ESCREVE**: sem espaço, hífen, acento nem maiúscula
+     ("Variedadesdanet", "Bar do Cris", "bardocris filial 2" acham a mesma loja), olha também o **endereço** da loja no
+     Catálogo (`slug`) e o **apelido** da empresa do QR Único, e mostra a loja de **teste** do Catálogo, marcada "(loja de
+     teste)" (antes ela ficava escondida; voltar é uma linha no ramo do Catálogo). O mínimo de 3 conta letras e números. O percentual já vem escrito: o desconto do Clube que a loja do Catálogo declara, senão 10%.
    - **Depósito em dois passos:** "Registrar depósito" só prepara; a confirmação diz valor e loja por extenso (trava
      falsificada em `src/admin/tela.test.ts`).
    - Saques pedidos (marcar pago / recusar), a conferência da rede ("bate" / "NÃO BATE") e "vencer agora".

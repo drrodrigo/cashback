@@ -196,6 +196,8 @@ describe('vincular o lojista pelo nome', () => {
 
   it('buscou e não achou: diz que não achou (é diferente de nunca ter buscado)', () => {
     expect(montar(dados({ busca: 'xyz', achados: [] })).texto()).toContain('Nada com "xyz"')
+    // A dica diz que o nome vale junto ou separado (0032): foi a falta dela que fez "Variedadesdanet" parecer sem loja.
+    expect(montar(dados({ busca: 'xyz', achados: [] })).texto()).toContain('junto ou separado')
     expect(montar(dados({ achados: null })).texto()).not.toContain('Nada com')
   })
 })

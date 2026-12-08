@@ -160,6 +160,10 @@ export function mundoInicial(hoje = hojeLocal()): Mundo {
       { origem: 'catalogo', origemId: 'cat-pet', nome: 'Pet Shop Amigo Fiel', cidade: 'Vespasiano', uf: 'MG', contato: 'amigofiel', descontoDoClube: 10 },
       { origem: 'qrunico', origemId: 'qr-agape', nome: 'Ágape Jóias', cidade: 'Belo Horizonte', uf: 'MG', contato: 'agapejoias', descontoDoClube: null },
       { origem: 'qrunico', origemId: 'qr-barbearia', nome: 'Barbearia do Zé', cidade: 'Confins', uf: 'MG', contato: 'barbeariadoze', descontoDoClube: null },
+      // Lojas com o nome escrito de jeitos diferentes: a busca do administrador acha "Bar do Cris", "bardocris" e "Variedadesdanet".
+      { origem: 'catalogo', origemId: 'cat-bar1', nome: 'Bar do Cris Filial 1', cidade: 'Belo Horizonte', uf: 'MG', contato: 'bardocris1', descontoDoClube: 10 },
+      { origem: 'catalogo', origemId: 'cat-bar2', nome: 'Bar do Cris - Filial 2', cidade: 'Contagem', uf: 'MG', contato: 'bardocris-2', descontoDoClube: 10 },
+      { origem: 'catalogo', origemId: 'cat-variedades', nome: 'Variedades da NET', cidade: 'Belo Horizonte', uf: 'MG', contato: 'variedadesdanet', descontoDoClube: null },
     ],
   }
 }
@@ -211,6 +215,13 @@ const semAcento = (s: string) =>
     .normalize('NFD')
     .replace(/[̀-ͯ]/g, '')
     .toLowerCase()
+
+/**
+ * O texto só com letras e números, minúsculo e sem acento: "Bar do Cris - Filial 1" vira "bardocrisfilial1". É a mesma
+ * conta do banco (`cash.so_letras_e_numeros`, 0032), só na busca do administrador; a busca das lojas do cliente continua
+ * com `semAcento`.
+ */
+const soLetrasENumeros = (s: string) => semAcento(s).replace(/[^a-z0-9]/g, '')
 
 export interface Demonstracao extends Repositorio {
   readonly papel: Papel
@@ -585,11 +596,11 @@ export function criarDemonstracao(
     },
     async buscarLojistas(busca): Promise<Achado[]> {
       exigirAdmin()
-      const b = semAcento(busca.trim())
+      const b = soLetrasENumeros(busca)
       if (b.length < 3) return []
       const m = ler()
       return m.candidatos
-        .filter((c) => semAcento(`${c.nome} ${c.contato}`).includes(b))
+        .filter((c) => soLetrasENumeros(c.nome).includes(b) || soLetrasENumeros(c.contato).includes(b))
         .map((c) => {
           const id = Object.entries(m.lojas).find(([, l]) => l.origem === c.origem && l.origemId === c.origemId)?.[0] ?? null
           const loja = id ? m.livro.lojas.find((l) => l.id === id) : undefined
