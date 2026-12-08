@@ -73,16 +73,39 @@ describe('o site do trocoprime.com.br', () => {
     expect(repasseDe(foraDeOrdem, '/inicio')).toBe('/index.html')
   })
 
-  // 06/12, ele: o QR Bio é o CADASTRO PRINCIPAL (o perfil digital), e a conta de troco fica dentro dele, ao lado da
-  // carteirinha do Clube (*"você tem que colocar lá, quero cadastrar para ganhar (...) jogar ele para cadastrar
-  // inicialmente no QR Bio"*). O cliente vai para o QR Bio; a loja continua no aplicativo do Troco Prime.
-  it('o cliente vai se cadastrar no QR Bio, e a loja vai para a porta dela no aplicativo', () => {
-    expect(site).toContain('<a class="botao" href="https://www.qrbio.com.br/cadastro">Quero me cadastrar para ganhar</a>')
-    expect(site).toContain('<a class="botao botao-pequeno" href="https://www.qrbio.com.br/entrar">Entrar</a>')
+  // 08/12, ele: *"Troco Prime, a gente pode lançar que ele é um sistema de cashback do BipChat (...) ele está dentro do
+  // BipChat, ele funciona com o BipChat, a pessoa tem que ter o BipChat para participar"*. (Isto troca a decisão de 06/12,
+  // que mandava o cliente se cadastrar no QR Bio.) O cliente vai para o BipeChat (baixar ou abrir no navegador); a loja
+  // continua indo para a porta dela no aplicativo do Troco Prime.
+  it('o cliente vai para o BipeChat (nunca mais para o cadastro do QR Bio), e a loja vai para a porta dela no aplicativo', () => {
+    expect(site).toContain('<a class="botao" href="https://www.bipechat.com.br/#baixar">Baixar o BipeChat</a>')
+    expect(site).toContain('<a class="botao botao-pequeno" href="https://www.bipechat.com.br/app">Entrar</a>')
+    expect(site).toContain('para participar, você precisa ter o BipeChat')
+    expect(site).not.toMatch(/qrbio/i)
+    expect(site).not.toContain('QR Bio')
     expect(site).not.toContain('/app#cliente')
     const portas = [...site.matchAll(/href="\/app#(\w+)"/g)].map((m) => m[1])
     expect(portas).toContain('loja')
     for (const p of portas) expect(rotaDoEndereco(`#${p}`), p).toBe(p)
+  })
+
+  // 08/12, ele: *"para o cara ser associado, ele tem que ter uma conta com a gente (...) um catálogo de produtos no catálogo
+  // online. Aí, se você ainda não tem, cadastre-se. Crie o seu aqui agora. Na parte inicial do site, na divulgação, a gente
+  // já tem que deixar isso escrito"*. A loja só entra no Troco Prime tendo loja no Catálogo Online (é de lá que vêm os
+  // produtos e as ofertas), e o site diz isso no topo, na parte da loja e nas dúvidas, com o caminho para criar a dela.
+  it('o site diz que a loja precisa estar no Catálogo Online e leva ao cadastro de lá', () => {
+    // no TOPO (a divulgação, o que ele pediu primeiro), antes da parte da loja
+    const topo = site.slice(0, site.indexOf('id="para-lojas"'))
+    expect(topo).toContain('<strong>É loja?</strong> Para participar do Troco Prime, a sua loja precisa estar no Catálogo Online')
+    expect(site).toContain('Para entrar, a sua loja precisa estar no Catálogo Online.')
+    expect(site).toContain('Como a minha loja entra no Troco Prime?')
+    expect(site).not.toContain('Entrar é pelo aplicativo')
+    // o cadastro do Catálogo Online aparece no topo, na parte da loja (botão) e nas dúvidas
+    const cadastros = site.match(/href="https:\/\/www\.catalogoonline\.net\.br\/cadastro"/g) ?? []
+    expect(cadastros.length).toBe(3)
+    expect(site).toContain('>Criar minha loja no Catálogo Online</a>')
+    // quem já tem loja continua indo para a porta da loja no aplicativo
+    expect(site).toContain('href="/app#loja">Já tenho loja: quero ser loja</a>')
   })
 
   it('os números do site são os das regras', () => {
@@ -103,9 +126,9 @@ describe('o site do trocoprime.com.br', () => {
   // isso aí"*. O site DIZ que é cashback: no título (aba e Google), na descrição, no topo e no cupom. O aplicativo segue
   // falando "troco" (a trava de `aMarcaMoraNumLugarSo.test.ts` continua valendo para as telas).
   it('diz que é cashback: no título, na descrição, no topo e no cupom', () => {
-    expect(site).toContain('<title>Troco Prime — o cashback do Clube Prime</title>')
-    expect(site).toMatch(/<meta\s+name="description"\s+content="Troco Prime é o cashback do Clube Prime/)
-    expect(site).toContain('<h1>O cashback do Clube Prime.</h1>')
+    expect(site).toContain('<title>Troco Prime — o cashback do BipeChat</title>')
+    expect(site).toMatch(/<meta\s+name="description"\s+content="Troco Prime é o cashback do BipeChat/)
+    expect(site).toContain('<h1>O cashback do BipeChat.</h1>')
     expect(site).toContain('<span>Cashback 10%</span>')
   })
 

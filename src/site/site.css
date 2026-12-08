@@ -378,6 +378,9 @@ h1, h2, h3 {
   background: var(--laranja);
 }
 .lojas-lista strong { color: #fff; }
+.lojas-aviso { margin: 0 0 18px; max-width: 34em; color: #fff; font-size: 17px; }
+.botao-claro-contorno { background: transparent; color: #fff; border-color: #fff; }
+.botao-claro-contorno:hover { background: rgba(255, 255, 255, 0.14); border-color: #fff; }
 
 .lojas-formas h3 { font-size: 22px; font-weight: 750; color: #fff; margin-bottom: 20px; }
 .formas { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; }
