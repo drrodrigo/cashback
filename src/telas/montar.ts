@@ -14,6 +14,7 @@ import { desenharAdmin, type AcoesDoAdmin, type DadosDoAdmin } from '../admin/te
 import { emReais, regraEmTexto } from '../admin/estado'
 import { extrairToken } from '../lib/token'
 import { ligarCamera, type EstadoDaCamera, type Leitor } from '../balcao/leitorQr'
+import { fraseDoEstorno } from '../balcao/estado'
 import { abrirFolhaDoQr, type Folha } from '../carteirinha/tela'
 import { abrirFolhaDeRecarga, type FolhaDeRecarga } from '../recarga/folha'
 import { rascunhoNovo } from '../loja/cadastro'
@@ -152,6 +153,8 @@ export function montarBalcao(onde: HTMLElement, repo: Repositorio, opcoes: Opcoe
     modo: 'dar',
     cobrancas: [],
     confirmadas: [],
+    trocosEstornaveis: [],
+    estornoAberto: null,
     extrato: [],
     camera: opcoes.semCamera ? 'sem-camera' : 'ligando',
     erro: null,
@@ -236,6 +239,8 @@ export function montarBalcao(onde: HTMLElement, repo: Repositorio, opcoes: Opcoe
         dados.cliente = null
         dados.cobrancas = []
         dados.confirmadas = []
+        dados.trocosEstornaveis = []
+        dados.estornoAberto = null
         dados.extrato = []
         dados.logado = false
       }),
@@ -274,6 +279,18 @@ export function montarBalcao(onde: HTMLElement, repo: Repositorio, opcoes: Opcoe
         dados.recado = `Combinado: sem ${MARCA.moeda} nessa compra.`
         await carregar()
       }),
+    estornarTroco: (lancamentoId, motivo) =>
+      tentar(async () => {
+        const r = await repo.estornarTroco(lancamentoId, motivo)
+        dados.estornoAberto = null
+        dados.recado = `${MARCA.nome}: estorno feito. ${fraseDoEstorno(r.devolvido, r.absorvido)}.`
+        await carregar()
+      }),
+    abrirEstorno: (lancamentoId) => {
+      dados.estornoAberto = lancamentoId
+      dados.erro = null
+      pintar()
+    },
     pedirSaque: (valor) =>
       tentar(async () => {
         await repo.pedirSaque(valor)
@@ -334,6 +351,8 @@ export function montarBalcao(onde: HTMLElement, repo: Repositorio, opcoes: Opcoe
         dados.cobrancas = await repo.lerCobrancas().catch(() => [])
         // D1: onde o banco ainda não tem a 0029, a lista vem vazia e o balcão segue como antes.
         dados.confirmadas = await repo.lerConfirmadas().catch(() => [])
+        // D2: o mesmo cuidado (o banco sem a 0030 ainda não tem a lista dos trocos estornáveis).
+        dados.trocosEstornaveis = await repo.lerTrocosEstornaveis().catch(() => [])
         dados.extrato = await repo.lerExtratoDaLoja().catch(() => [])
       }
     } finally {

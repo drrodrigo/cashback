@@ -231,3 +231,94 @@ describe('D1 no /beta: o troco é só sobre o que foi pago', () => {
     expect(await depois.lerConfirmadas()).toHaveLength(0)
   })
 })
+
+describe('D2 no /beta: a compra devolvida, a loja estorna o troco', () => {
+  /** A Ana ativa; a Ótica (10%) lança 350 e dá 35 de troco, que ficam juntando. */
+  async function anaComTrocoDaOtica() {
+    const t = tres()
+    await t.cliente.entrarComo('ana@trocoprime.teste')
+    await t.cliente.ativar()
+    await t.loja.entrarComo('otica@trocoprime.teste')
+    const ana = (await t.loja.lerCarteirinha(CARTEIRINHAS_DE_TESTE.ana))!
+    await t.loja.darCashback(ana.cliente_id, 350, ana.validacao_id)
+    return { ...t, ana }
+  }
+
+  it('o troco do "juntando" volta inteiro ao crédito da loja, com o motivo, e a lista mostra o resultado', async () => {
+    const { cliente, loja } = await anaComTrocoDaOtica()
+    const [troco] = await loja.lerTrocosEstornaveis()
+    expect(troco).toMatchObject({ valor: 35, valor_compra: 350, pode_estornar: true, cliente_nome: 'Ana Souza' })
+    const credito = (await loja.lerMinhaLoja())!.credito
+
+    const r = await loja.estornarTroco(troco.lancamento_id, 'produto devolvido')
+
+    expect(r).toEqual({ devolvido: 35, absorvido: 0 })
+    expect((await loja.lerMinhaLoja())!.credito).toBe(credito + 35)
+    expect((await cliente.lerCarteira())!.acumulado).toBe(0)
+    const [depois] = await loja.lerTrocosEstornaveis()
+    expect(depois).toMatchObject({ pode_estornar: false, valor_devolvido: 35, valor_absorvido: 0, motivo: 'produto devolvido' })
+    // O cliente vê o estorno no extrato dele (como no banco: `like 'cliente:<id>%'`).
+    expect((await cliente.lerExtrato()).some((l) => l.tipo === 'estorno' && l.descricao.includes('produto devolvido'))).toBe(true)
+  })
+
+  it('o que a Ana já gastou, a Ótica absorve; o saldo dela não fica negativo', async () => {
+    const { cliente, loja, ana } = await anaComTrocoDaOtica()
+    await cliente.transferir(35)
+    await loja.sair()
+    await loja.entrarComo('padaria@trocoprime.teste')
+    await loja.pedirPagamento(ana.cliente_id, 20, 20) // gastou 20 na padaria
+    await cliente.confirmarCobranca((await cliente.lerMinhasCobrancas())[0].id)
+    await loja.sair()
+    await loja.entrarComo('otica@trocoprime.teste')
+    const [troco] = await loja.lerTrocosEstornaveis()
+
+    expect(await loja.estornarTroco(troco.lancamento_id, 'devolveu')).toEqual({ devolvido: 15, absorvido: 20 })
+    const carteira = (await cliente.lerCarteira())!
+    expect(carteira.acumulado).toBe(0)
+    expect(carteira.disponivel).toBe(0)
+  })
+
+  it('as recusas (outra loja, sem motivo, depois do prazo) e o toque duplo, que não estorna de novo', async () => {
+    const { loja, ana } = await anaComTrocoDaOtica()
+    const [troco] = await loja.lerTrocosEstornaveis()
+
+    await expect(loja.estornarTroco(troco.lancamento_id, '')).rejects.toThrow(/motivo do estorno/)
+    await expect(loja.estornarTroco('lanc999', 'devolveu')).rejects.toThrow(/não é um troco dado por esta loja/)
+    expect(await loja.estornarTroco(troco.lancamento_id, 'devolveu')).toMatchObject({ devolvido: 35 })
+    // O toque duplo (a mesma chave) devolve o mesmo resultado e não mexe em nada outra vez, como no banco.
+    const credito = (await loja.lerMinhaLoja())!.credito
+    expect(await loja.estornarTroco(troco.lancamento_id, 'devolveu')).toEqual({ devolvido: 35, absorvido: 0 })
+    expect((await loja.lerMinhaLoja())!.credito).toBe(credito)
+
+    // A outra loja não vê nem estorna o troco da Ótica.
+    await loja.sair()
+    await loja.entrarComo('padaria@trocoprime.teste')
+    expect(await loja.lerTrocosEstornaveis()).toHaveLength(0)
+    await loja.darCashback(ana.cliente_id, 100, ana.validacao_id)
+    await expect(loja.estornarTroco(troco.lancamento_id, 'devolveu')).rejects.toThrow(/não é um troco dado por esta loja/)
+
+    // Depois de 30 dias o troco sai da lista e o estorno é recusado.
+    const [novo] = await loja.lerTrocosEstornaveis()
+    loja.passarDias(31)
+    expect(await loja.lerTrocosEstornaveis()).toHaveLength(0)
+    await expect(loja.estornarTroco(novo.lancamento_id, 'tarde demais')).rejects.toThrow(/vale até 30 dias/)
+  })
+
+  it('o mundo salvo antes da D2 abre normalmente (sem a lista dos estornos nem o prazo na configuração)', async () => {
+    const a = armazemDeTeste()
+    const antes = criarDemonstracao('loja', a)
+    await antes.entrarComo('otica@trocoprime.teste')
+    // Abre o mundo (ele nasce na primeira leitura). A Ótica já traz um troco de 40 dado ao Bruno.
+    expect(await antes.lerTrocosEstornaveis()).toHaveLength(1)
+    const m = JSON.parse(a.getItem('trocoprime:demonstracao:v1')!)
+    delete m.livro.estornos
+    delete m.livro.config.prazoEstornoDias
+    a.setItem('trocoprime:demonstracao:v1', JSON.stringify(m))
+    const depois = criarDemonstracao('loja', a)
+    await depois.entrarComo('otica@trocoprime.teste')
+    const [troco] = await depois.lerTrocosEstornaveis()
+    expect(troco).toMatchObject({ cliente_nome: 'Bruno Lima', valor: 40, pode_estornar: true })
+    // E o estorno funciona nele: o prazo vale 30 sem o campo na configuração.
+    expect(await depois.estornarTroco(troco.lancamento_id, 'devolveu')).toMatchObject({ devolvido: 40, absorvido: 0 })
+  })
+})

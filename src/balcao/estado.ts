@@ -71,6 +71,29 @@ export interface CompraConfirmada {
   confirmado_em: string
 }
 
+/**
+ * D2 (0030): um troco que a loja deu, para ela poder estornar se a compra for devolvida. Dentro do prazo do estorno
+ * (30 dias). Os três últimos campos só vêm preenchidos quando o troco já foi estornado.
+ */
+export interface TrocoEstornavel {
+  lancamento_id: string
+  em: string
+  cliente_nome: string
+  valor: number
+  valor_compra: number | null
+  pode_estornar: boolean
+  estornado_em: string | null
+  valor_devolvido: number | null
+  valor_absorvido: number | null
+  motivo: string | null
+}
+
+/** O que o estorno fez: quanto voltou ao crédito da loja e quanto a loja absorveu (o cliente já tinha gastado). */
+export interface ResultadoDoEstorno {
+  devolvido: number
+  absorvido: number
+}
+
 export interface Lancamento {
   em: string
   tipo: string
@@ -187,6 +210,14 @@ export function fraseDoAtendimento(cliente: Cliente, loja: MinhaLoja): string {
 }
 
 /** `2026-11-08T14:30:00Z` -> `08/11 14:30`. Vazio vira vazio, não "Invalid Date". */
+/** O que o estorno fez, numa frase (a mesma na lista dos trocos e no recado do balcão). */
+export function fraseDoEstorno(devolvido: number, absorvido: number): string {
+  return (
+    `Voltaram ${emReais(devolvido)} ao crédito da loja` +
+    (absorvido > 0 ? `; ${emReais(absorvido)} o cliente já tinha gasto e a loja absorveu` : '')
+  )
+}
+
 export function dataCurta(iso: string | null | undefined): string {
   if (!iso) return ''
   const d = new Date(iso)

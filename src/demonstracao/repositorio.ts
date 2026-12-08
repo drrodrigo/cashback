@@ -32,6 +32,8 @@ import {
   descerParaGastar,
   dispensarTroco,
   estadoVazio,
+  estornarTroco,
+  estornos,
   invarianteFecha,
   pedirPagamento,
   podeUsarNaLoja,
@@ -40,6 +42,7 @@ import {
   sacar,
   somarDias,
   avancarPara,
+  trocosEstornaveis,
   valorPagoDaCobranca,
   venceEmDisponivel,
   type Estado,
@@ -48,7 +51,7 @@ import type { Carteira, CobrancaDoCliente, Lancamento, LojaDaRede } from '../car
 import type { CarteirinhaDoClube, QrDaCarteirinha } from '../carteirinha/estado'
 import { RECARGA_MINIMA, type Recarga, type RecargaAdmin, type RecargaCriada } from '../recarga/estado'
 import { documentoValido, type MeuPedidoDeLoja, type PedidoDeLojaAdmin } from '../loja/estado'
-import type { Cliente, Cobranca, CompraConfirmada, MinhaLoja } from '../balcao/estado'
+import type { Cliente, Cobranca, CompraConfirmada, MinhaLoja, ResultadoDoEstorno, TrocoEstornavel } from '../balcao/estado'
 import type { Achado, LojaAdmin, Origem, Painel, SaquePedido } from '../admin/estado'
 import type { Repositorio } from '../repositorio'
 
@@ -241,6 +244,7 @@ export function criarDemonstracao(
         const m = JSON.parse(bruto) as Mundo
         if (m?.versao === 1 && m.livro) {
           confirmadas(m.livro) // o mundo salvo antes da D1 (08/12) não tem a lista das confirmadas: nasce vazia
+          estornos(m.livro) // e o salvo antes da D2 (08/12) não tem a lista dos estornos
           return m
         }
       } catch {
@@ -385,7 +389,8 @@ export function criarDemonstracao(
     },
     async lerExtrato() {
       const c = clienteDaConta()
-      return c ? lancamentosDe(ler(), `cliente:${c.id}:`) : []
+      // Sem os dois-pontos do fim, como o banco (`like 'cliente:<id>%'`): o estorno e o pagamento saem de `cliente:<id>`.
+      return c ? lancamentosDe(ler(), `cliente:${c.id}`) : []
     },
     async lerMinhasCobrancas(): Promise<CobrancaDoCliente[]> {
       const c = clienteDaConta()
@@ -488,6 +493,31 @@ export function criarDemonstracao(
         const loja = lojaDaConta(m)
         if (!loja) throw erroDoBanco('nao_e_lojista')
         dispensarTroco(m.livro, loja.id, cobrancaId)
+      })
+    },
+    async lerTrocosEstornaveis(): Promise<TrocoEstornavel[]> {
+      const m = ler()
+      const loja = lojaDaConta(m)
+      if (!loja) return []
+      return trocosEstornaveis(m.livro, loja.id).map((t) => ({
+        lancamento_id: t.lancamento.id,
+        em: t.lancamento.em,
+        cliente_nome: m.livro.clientes.find((x) => x.id === t.clienteId)?.nome ?? 'Cliente',
+        valor: t.lancamento.valor,
+        valor_compra: t.lancamento.valorCompra ?? null,
+        pode_estornar: t.podeEstornar,
+        estornado_em: t.estorno?.em ?? null,
+        valor_devolvido: t.estorno?.valorDevolvido ?? null,
+        valor_absorvido: t.estorno?.valorAbsorvido ?? null,
+        motivo: t.estorno?.motivo ?? null,
+      }))
+    },
+    async estornarTroco(lancamentoId, motivo): Promise<ResultadoDoEstorno> {
+      return mudar((m) => {
+        const loja = lojaDaConta(m)
+        if (!loja) throw erroDoBanco('nao_e_lojista')
+        const r = estornarTroco(m.livro, loja.id, lancamentoId, motivo, { chave: `estorno:${lancamentoId}` })
+        return { devolvido: r.devolvido, absorvido: r.absorvido }
       })
     },
     async pedirPagamento(clienteId, valorDaCompra, valorEmCash) {

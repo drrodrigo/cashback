@@ -36,6 +36,8 @@ export interface Config {
   taxaSaquePercentual: number
   /** Compra presencial ganha mais cashback que compra pela internet. */
   multiplicadorPresencial: number
+  /** D2 (0030): até quantos dias depois do troco a loja pode estornar. Mundo salvo antes de 08/12 não tem: vale 30. */
+  prazoEstornoDias: number
 }
 
 export const CONFIG_PADRAO: Config = {
@@ -46,6 +48,8 @@ export const CONFIG_PADRAO: Config = {
   taxaSaquePercentual: 5,
   // 19/11: 1, sem o dobro (decisão dele: o troco é o percentual da loja). O banco tem o mesmo (`0023`).
   multiplicadorPresencial: 1,
+  // 08/12 (D2): 30 dias. O banco tem o mesmo (`cash.parametros.prazo_estorno_dias`, 0030).
+  prazoEstornoDias: 30,
 }
 
 export interface Loja {
@@ -86,6 +90,7 @@ export type TipoLancamento =
   | 'taxa'
   | 'reciclagem'
   | 'vencimento'
+  | 'estorno'
 
 export interface Lancamento {
   id: string
@@ -117,6 +122,21 @@ export interface Pagamento {
   trocoLancamentoId?: string
 }
 
+/** D2: o registro de um estorno (o banco guarda em `cash.estornos`). Um troco só se estorna uma vez. */
+export interface Estorno {
+  /** O lançamento do troco que foi estornado. */
+  lancamentoId: string
+  lojaId: string
+  clienteId: string
+  valorTroco: number
+  valorDevolvido: number
+  valorAbsorvido: number
+  motivo: string
+  /** O lançamento "estorno" que moveu o valor. Vazio quando o cliente já tinha gastado tudo (não há o que mover). */
+  estornoLancamentoId?: string
+  em: string
+}
+
 export interface Estado {
   config: Config
   /** Data de hoje no mundo da demonstração (AAAA-MM-DD). Avança no botão, para dar para ver o vencimento acontecer. */
@@ -132,6 +152,8 @@ export interface Estado {
    * 08/12 não tem o campo: `confirmadas()` o cria vazio.
    */
   pagamentosConfirmados: Pagamento[]
+  /** D2: os estornos já feitos. Mundo salvo antes de 08/12 não tem o campo: `estornos()` o cria vazio. */
+  estornos: Estorno[]
   /** Dinheiro de verdade parado: tudo que os lojistas depositaram, menos tudo que sacaram. */
   custodia: number
   proximoId: number
@@ -589,6 +611,176 @@ export function dispensarTroco(estado: Estado, lojaId: string, pagamentoId: stri
   cobranca.trocoResolvidoEm = estado.hoje
 }
 
+// --- D2: o estorno (o cliente devolve a compra) ---------------------------------------------------------------
+//
+// A loja pede o estorno do troco que lançou; o motor tira do cliente O QUE ELE AINDA TEM daquela compra (primeiro do
+// "juntando", depois do "liberado") e devolve ao crédito da loja. O que ele já gastou, a loja ABSORVE: não se cobra o
+// cliente nem se deixa o saldo negativo. O lote não guarda de qual compra veio (só quem emitiu e quando vence), então
+// o estorno tira, do que o cliente ainda tem DAQUELA LOJA, até o valor daquele troco, dos lotes mais novos para os
+// mais velhos. O banco (`cash.estornar_troco`, 0030) faz a mesma conta com os mesmos casos.
+
+/** A lista dos estornos (cria vazia no mundo salvo antes dela). */
+export function estornos(estado: Estado): Estorno[] {
+  if (!Array.isArray(estado.estornos)) estado.estornos = []
+  return estado.estornos
+}
+
+/** O prazo do estorno em dias (30 quando o mundo salvo não tem o campo). */
+export function prazoDoEstorno(estado: Estado): number {
+  return estado.config.prazoEstornoDias ?? CONFIG_PADRAO.prazoEstornoDias
+}
+
+/** O troco foi dado por esta loja, está no prazo e ainda não foi estornado? (É o que acende o botão "Estornar".) */
+export function podeEstornar(estado: Estado, lojaId: string, lancamentoId: string): boolean {
+  const l = estado.lancamentos.find((x) => x.id === lancamentoId)
+  if (!l || l.tipo !== 'cashback' || l.de !== contaCredito(lojaId)) return false
+  if (estornos(estado).some((e) => e.lancamentoId === lancamentoId)) return false
+  return diasEntre(l.em, estado.hoje) <= prazoDoEstorno(estado)
+}
+
+/**
+ * Tira de UMA conta do cliente até `valor` dos lotes de UM emissor que ainda valem (não vencidos), do mais novo para o
+ * mais velho, e põe no crédito da loja (que não vence). Devolve quanto tirou.
+ */
+function tirarDoEmissor(estado: Estado, conta: string, emissor: string, valor: number, para: string): number {
+  let restante = arredondar(valor)
+  let tirado = 0
+  if (restante <= 0) return 0
+  const lotes = estado.lotes
+    .filter((l) => l.conta === conta && l.emissor === emissor && (l.venceEm === null || l.venceEm >= estado.hoje))
+    // Mais novo primeiro; no mesmo dia, o lote criado por último (o id cresce a cada lote novo).
+    .sort((a, b) => b.criadoEm.localeCompare(a.criadoEm) || numeroDoId(b.id) - numeroDoId(a.id))
+  for (const lote of lotes) {
+    if (restante <= 0) break
+    const usado = Math.min(lote.valor, restante)
+    lote.valor = arredondar(lote.valor - usado)
+    restante = arredondar(restante - usado)
+    tirado = arredondar(tirado + usado)
+    estado.lotes.push({
+      id: novoId(estado, 'lote'),
+      conta: para,
+      valor: usado,
+      emissor,
+      venceEm: null,
+      criadoEm: estado.hoje,
+    })
+  }
+  estado.lotes = estado.lotes.filter((l) => l.valor > 0)
+  return tirado
+}
+
+/** O número depois das letras do id ("lote12" → 12): a ordem em que os lotes nasceram. */
+function numeroDoId(id: string): number {
+  return Number(id.replace(/\D+/g, '')) || 0
+}
+
+/** Um troco que a loja deu e que ainda está dentro do prazo do estorno (estornado ou não). */
+export interface TrocoDaLoja {
+  lancamento: Lancamento
+  clienteId: string
+  /** Quando já foi estornado, o registro do estorno. */
+  estorno?: Estorno
+  podeEstornar: boolean
+}
+
+/** Os trocos que esta loja deu dentro do prazo do estorno, do mais novo para o mais velho (é daqui que sai o botão). */
+export function trocosEstornaveis(estado: Estado, lojaId: string, limite = 30): TrocoDaLoja[] {
+  const prazo = prazoDoEstorno(estado)
+  return [...estado.lancamentos]
+    .reverse()
+    .filter((l) => l.tipo === 'cashback' && l.de === contaCredito(lojaId) && diasEntre(l.em, estado.hoje) <= prazo)
+    .slice(0, Math.max(1, Math.min(limite, 200)))
+    .map((l) => {
+      const estorno = estornos(estado).find((e) => e.lancamentoId === l.id)
+      return { lancamento: l, clienteId: l.para.split(':')[1], estorno, podeEstornar: estorno === undefined }
+    })
+}
+
+export interface ResultadoEstorno {
+  /** O lançamento "estorno" (`null` quando o cliente já tinha gastado tudo: não há o que mover). */
+  lancamento: Lancamento | null
+  devolvido: number
+  absorvido: number
+}
+
+/** Estorna o troco de uma compra devolvida. Uma vez só, dentro do prazo, com motivo, e só da loja que o deu. */
+export function estornarTroco(
+  estado: Estado,
+  lojaId: string,
+  lancamentoId: string,
+  motivo: string,
+  opcoes: { chave?: string } = {},
+): ResultadoEstorno {
+  // O toque duplo devolve o resultado de antes, mas SÓ para a loja que fez o estorno: a chave de outra loja cai na
+  // conferência de baixo, que recusa o troco que não é dela (o banco faz o mesmo, `cash.estornar_troco`).
+  const repetido = jaFeito(estado, opcoes.chave)
+  if (repetido) {
+    const e = estornos(estado).find((x) => x.estornoLancamentoId === repetido.id && x.lojaId === lojaId)
+    if (e) return { lancamento: repetido, devolvido: e.valorDevolvido, absorvido: e.valorAbsorvido }
+  }
+
+  const texto = motivo.trim()
+  if (texto.length < 3 || texto.length > 200) throw new ErroDeRegra('Escreva o motivo do estorno, de 3 a 200 letras.')
+
+  const loja = estado.lojas.find((l) => l.id === lojaId)
+  if (!loja) throw new ErroDeRegra('Loja não encontrada.')
+
+  const troco = estado.lancamentos.find((l) => l.id === lancamentoId)
+  if (!troco || troco.tipo !== 'cashback' || troco.de !== contaCredito(lojaId)) {
+    throw new ErroDeRegra(`Esse lançamento não é um ${MARCA.moeda} dado por esta loja.`)
+  }
+  if (estornos(estado).some((e) => e.lancamentoId === lancamentoId)) {
+    throw new ErroDeRegra(`Esse ${MARCA.moeda} já foi estornado.`)
+  }
+  const prazo = prazoDoEstorno(estado)
+  if (diasEntre(troco.em, estado.hoje) > prazo) {
+    throw new ErroDeRegra(`O estorno vale até ${prazo} dias depois do ${MARCA.moeda}. Fale com a administração.`)
+  }
+
+  // O cliente e o "pote" onde o troco caiu estão no nome da conta: 'cliente:<id>:acumulo' ou ':restrito:<loja>'.
+  const [, clienteId, pote] = troco.para.split(':')
+  const credito = contaCredito(lojaId)
+  let devolvido: number
+  if (pote === 'restrito') {
+    // O restrito só se gasta, nunca desce: o que ele ainda tem daquela compra está só ali.
+    devolvido = tirarDoEmissor(estado, troco.para, lojaId, troco.valor, credito)
+  } else {
+    // Primeiro o "juntando", depois o "liberado" (o que ele já desceu para gastar).
+    const juntando = tirarDoEmissor(estado, contaAcumulo(clienteId), lojaId, troco.valor, credito)
+    const liberado = tirarDoEmissor(estado, contaDisponivel(clienteId), lojaId, arredondar(troco.valor - juntando), credito)
+    devolvido = arredondar(juntando + liberado)
+  }
+  const absorvido = arredondar(troco.valor - devolvido)
+
+  let lancamento: Lancamento | null = null
+  if (devolvido > 0) {
+    lancamento = registrar(estado, {
+      chave: opcoes.chave,
+      tipo: 'estorno',
+      de: `cliente:${clienteId}`,
+      para: credito,
+      valor: devolvido,
+      valorCompra: troco.valorCompra,
+      descricao:
+        `${loja.nome}: compra de ${rs(troco.valorCompra ?? 0)} devolvida (${texto}). Voltaram ${tr(devolvido)} ao crédito da loja` +
+        (absorvido > 0 ? `; ${tr(absorvido)} o cliente já tinha gasto e a loja absorveu` : ''),
+    })
+  }
+  estornos(estado).push({
+    lancamentoId,
+    lojaId,
+    clienteId,
+    valorTroco: troco.valor,
+    valorDevolvido: devolvido,
+    valorAbsorvido: absorvido,
+    motivo: texto,
+    estornoLancamentoId: lancamento?.id,
+    em: estado.hoje,
+  })
+  conferirInvariante(estado)
+  return { lancamento, devolvido, absorvido }
+}
+
 /** Reciclar é de graça, de propósito: é o que mantém o cash girando na rede em vez de virar saque. */
 export function reciclar(estado: Estado, lojaId: string, valor: number, chave?: string): Lancamento {
   const repetido = jaFeito(estado, chave)
@@ -767,6 +959,7 @@ export function estadoVazio(hoje: string, config: Config = CONFIG_PADRAO): Estad
     lancamentos: [],
     pagamentosPendentes: [],
     pagamentosConfirmados: [],
+    estornos: [],
     custodia: 0,
     proximoId: 0,
   }

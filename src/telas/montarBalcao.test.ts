@@ -121,3 +121,106 @@ describe('o balcão olha de novo enquanto há cobrança esperando o cliente', ()
     balcao.desmontar()
   })
 })
+
+describe('D2: o estorno, no balcão montado de verdade', () => {
+  /** A Ótica logada no balcão, com 35 de troco que ela acabou de dar à Ana. */
+  async function cenaDoEstorno() {
+    const a = armazemDeTeste()
+    const cliente = criarDemonstracao('cliente', a)
+    const loja = criarDemonstracao('loja', a)
+    await cliente.entrarComo('ana@trocoprime.teste')
+    await cliente.ativar()
+    await loja.entrarComo('otica@trocoprime.teste')
+    const ana = (await loja.lerCarteirinha(CARTEIRINHAS_DE_TESTE.ana))!
+    await loja.darCashback(ana.cliente_id, 350, ana.validacao_id)
+    const onde = document.createElement('div')
+    const balcao = montarBalcao(onde, loja, { semCamera: true })
+    await balcao.recarregar()
+    return { cliente, loja, onde, balcao }
+  }
+  const botao = (onde: HTMLElement, parte: string) =>
+    [...onde.querySelectorAll('button')].find((b) => (b.textContent ?? '').includes(parte))
+
+  it('abre o formulário, pede o motivo e estorna: o recado diz quanto voltou e a lista mostra o resultado', async () => {
+    vi.useFakeTimers()
+    const { cliente, loja, onde, balcao } = await cenaDoEstorno()
+    expect(onde.textContent).toContain('Compra devolvida? Estorne o troco')
+    const credito = (await loja.lerMinhaLoja())!.credito
+
+    botao(onde, 'Estornar')!.click()
+    await vi.advanceTimersByTimeAsync(10)
+    const motivo = onde.querySelector<HTMLInputElement>('input[aria-label="Motivo do estorno"]')!
+    expect(motivo).toBeTruthy()
+    motivo.value = 'produto com defeito'
+    botao(onde, 'Estornar R$ 35,00 de troco')!.click()
+    await vi.advanceTimersByTimeAsync(10)
+
+    expect((await loja.lerMinhaLoja())!.credito).toBe(credito + 35)
+    expect((await cliente.lerCarteira())!.acumulado).toBe(0)
+    expect(onde.textContent).toContain('estorno feito. Voltaram R$ 35,00 ao crédito da loja')
+    expect(onde.textContent).toContain('Estornado: Voltaram R$ 35,00')
+    expect(onde.textContent).toContain('Motivo: produto com defeito')
+    expect(onde.querySelector('input[aria-label="Motivo do estorno"]')).toBeNull()
+    balcao.desmontar()
+  })
+
+  it('sem motivo, a frase do banco aparece na tela, o formulário continua aberto e nada se mexe', async () => {
+    vi.useFakeTimers()
+    const { loja, onde, balcao } = await cenaDoEstorno()
+    const credito = (await loja.lerMinhaLoja())!.credito
+
+    botao(onde, 'Estornar')!.click()
+    await vi.advanceTimersByTimeAsync(10)
+    botao(onde, 'Estornar R$ 35,00 de troco')!.click()
+    await vi.advanceTimersByTimeAsync(10)
+
+    expect(onde.textContent).toContain('motivo do estorno')
+    expect(onde.querySelector('input[aria-label="Motivo do estorno"]')).toBeTruthy()
+    expect((await loja.lerMinhaLoja())!.credito).toBe(credito)
+    balcao.desmontar()
+  })
+
+  it('"Voltar" fecha o formulário sem estornar', async () => {
+    vi.useFakeTimers()
+    const { loja, onde, balcao } = await cenaDoEstorno()
+    const credito = (await loja.lerMinhaLoja())!.credito
+    botao(onde, 'Estornar')!.click()
+    await vi.advanceTimersByTimeAsync(10)
+    botao(onde, 'Voltar')!.click()
+    await vi.advanceTimersByTimeAsync(10)
+    expect(onde.querySelector('input[aria-label="Motivo do estorno"]')).toBeNull()
+    expect(botao(onde, 'Estornar')).toBeTruthy()
+    expect((await loja.lerMinhaLoja())!.credito).toBe(credito)
+    balcao.desmontar()
+  })
+
+  it('onde o banco ainda não tem a 0030, a lista vem vazia e o balcão abre como antes', async () => {
+    vi.useFakeTimers()
+    const { loja } = await cenaDoEstorno()
+    vi.spyOn(loja, 'lerTrocosEstornaveis').mockRejectedValue(new Error('function public.cash_balcao_trocos_estornaveis does not exist'))
+    const onde = document.createElement('div')
+    const balcao = montarBalcao(onde, loja, { semCamera: true })
+    await balcao.recarregar()
+    expect(onde.textContent).not.toContain('Compra devolvida?')
+    // O resto do balcão abriu inteiro: o extrato foi lido (tem o troco que a Ótica deu) e não há erro na tela.
+    expect(onde.textContent).not.toContain('Nada ainda')
+    expect(onde.textContent).toContain('rendeu 35 de troco')
+    expect(onde.textContent).not.toContain('does not exist') // o erro do banco não chega à tela
+    balcao.desmontar()
+  })
+
+  // O mesmo cuidado da D1 (0029): onde o banco ainda não tem a lista das compras confirmadas, o balcão abre como antes.
+  it('onde o banco ainda não tem a 0029, a lista das compras confirmadas vem vazia e o balcão abre como antes', async () => {
+    vi.useFakeTimers()
+    const { loja } = await cenaDoEstorno()
+    vi.spyOn(loja, 'lerConfirmadas').mockRejectedValue(new Error('function public.cash_balcao_confirmadas does not exist'))
+    const onde = document.createElement('div')
+    const balcao = montarBalcao(onde, loja, { semCamera: true })
+    await balcao.recarregar()
+    expect(onde.textContent).not.toContain('Compras para dar o troco')
+    expect(onde.textContent).not.toContain('Nada ainda')
+    expect(onde.textContent).toContain('Compra devolvida? Estorne o troco')
+    expect(onde.textContent).not.toContain('does not exist') // o erro do banco não chega à tela
+    balcao.desmontar()
+  })
+})

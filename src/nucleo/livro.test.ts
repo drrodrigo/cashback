@@ -18,9 +18,13 @@ import {
   dispensarTroco,
   distribuirPromocao,
   estadoVazio,
+  estornarTroco,
+  estornos,
   invarianteFecha,
   pedirPagamento,
   podeDescer,
+  podeEstornar,
+  prazoDoEstorno,
   reciclar,
   sacar,
   saldo,
@@ -492,5 +496,292 @@ describe('D1: o troco é só sobre o que foi pago', () => {
     expect(cobrancasEsperandoTroco(estado, 'pizzaria')).toHaveLength(0)
     cobrarEConfirmar(estado, 100, 30)
     expect(cobrancasEsperandoTroco(estado, 'pizzaria')).toHaveLength(1)
+  })
+})
+
+describe('D2: o estorno (o cliente devolve a compra)', () => {
+  /** A padaria (10%) e a pizzaria (20%) com crédito para dar; a Ana sem nada. */
+  function comLojasComCredito(): Estado {
+    const estado = cena()
+    depositar(estado, 'padaria', 2000)
+    depositar(estado, 'pizzaria', 2000)
+    return estado
+  }
+
+  it('o caso simples: o troco ainda está todo no "juntando" e volta inteiro ao crédito da loja', () => {
+    const estado = comLojasComCredito()
+    const credito = saldo(estado, contaCredito('padaria'))
+    const troco = darCashback(estado, 'padaria', 'ana', 200, { presencial: true }) // 20
+
+    const r = estornarTroco(estado, 'padaria', troco.id, 'o cliente devolveu a compra')
+
+    expect(r.devolvido).toBe(20)
+    expect(r.absorvido).toBe(0)
+    expect(saldo(estado, contaAcumulo('ana'))).toBe(0)
+    expect(saldo(estado, contaCredito('padaria'))).toBe(credito)
+    expect(invarianteFecha(estado)).toBe(true)
+  })
+
+  it('fica no extrato como "estorno", com o motivo, e no registro dos estornos', () => {
+    const estado = comLojasComCredito()
+    const troco = darCashback(estado, 'padaria', 'ana', 200, { presencial: true })
+    const r = estornarTroco(estado, 'padaria', troco.id, '  produto com defeito ')
+
+    expect(r.lancamento?.tipo).toBe('estorno')
+    expect(r.lancamento?.de).toBe('cliente:ana')
+    expect(r.lancamento?.para).toBe(contaCredito('padaria'))
+    expect(r.lancamento?.valor).toBe(20)
+    expect(r.lancamento?.valorCompra).toBe(200)
+    expect(r.lancamento?.descricao).toContain('produto com defeito')
+    expect(estornos(estado)).toHaveLength(1)
+    expect(estornos(estado)[0]).toMatchObject({
+      lancamentoId: troco.id,
+      valorTroco: 20,
+      valorDevolvido: 20,
+      valorAbsorvido: 0,
+      motivo: 'produto com defeito',
+      estornoLancamentoId: r.lancamento?.id,
+    })
+  })
+
+  it('não se estorna o mesmo troco duas vezes', () => {
+    const estado = comLojasComCredito()
+    const troco = darCashback(estado, 'padaria', 'ana', 200, { presencial: true })
+    estornarTroco(estado, 'padaria', troco.id, 'devolveu')
+    const credito = saldo(estado, contaCredito('padaria'))
+
+    expect(() => estornarTroco(estado, 'padaria', troco.id, 'devolveu de novo')).toThrow(/já foi estornado/)
+    expect(saldo(estado, contaCredito('padaria'))).toBe(credito)
+    expect(estornos(estado)).toHaveLength(1)
+  })
+
+  it('tira primeiro do "juntando" e depois do "liberado": 40 de troco, 30 já desceram', () => {
+    const estado = comLojasComCredito()
+    const troco = darCashback(estado, 'padaria', 'ana', 400, { presencial: true }) // 40
+    descerParaGastar(estado, 'ana', 30)
+    expect(saldo(estado, contaAcumulo('ana'))).toBe(10)
+    expect(saldo(estado, contaDisponivel('ana'))).toBe(30)
+
+    const r = estornarTroco(estado, 'padaria', troco.id, 'devolveu')
+
+    expect(r.devolvido).toBe(40)
+    expect(r.absorvido).toBe(0)
+    expect(saldo(estado, contaAcumulo('ana'))).toBe(0)
+    expect(saldo(estado, contaDisponivel('ana'))).toBe(0)
+    expect(invarianteFecha(estado)).toBe(true)
+  })
+
+  it('o que o cliente já gastou, a loja absorve: o saldo dele não fica negativo e a outra loja não é cobrada', () => {
+    const estado = comLojasComCredito()
+    const troco = darCashback(estado, 'padaria', 'ana', 400, { presencial: true }) // 40
+    descerParaGastar(estado, 'ana', 30)
+    pagar(estado, 'pizzaria', 'ana', 25, 25) // gastou 25 na pizzaria: sobram 10 juntando + 5 liberado
+    const recebidoPizzaria = saldo(estado, contaRecebido('pizzaria'))
+
+    const r = estornarTroco(estado, 'padaria', troco.id, 'devolveu')
+
+    expect(r.devolvido).toBe(15)
+    expect(r.absorvido).toBe(25)
+    expect(saldo(estado, contaAcumulo('ana'))).toBe(0)
+    expect(saldo(estado, contaDisponivel('ana'))).toBe(0)
+    expect(saldo(estado, contaRecebido('pizzaria'))).toBe(recebidoPizzaria) // o que virou recebido não se desfaz
+    expect(estornos(estado)[0]).toMatchObject({ valorDevolvido: 15, valorAbsorvido: 25 })
+    expect(r.lancamento?.descricao).toContain('a loja absorveu')
+    expect(invarianteFecha(estado)).toBe(true)
+  })
+
+  it('se o cliente gastou tudo, fica registrado (a loja absorve os 40) mas não nasce lançamento de zero', () => {
+    const estado = comLojasComCredito()
+    const troco = darCashback(estado, 'padaria', 'ana', 400, { presencial: true }) // 40
+    descerParaGastar(estado, 'ana', 40)
+    pagar(estado, 'pizzaria', 'ana', 40, 40)
+    const lancamentos = estado.lancamentos.length
+
+    const r = estornarTroco(estado, 'padaria', troco.id, 'devolveu')
+
+    expect(r.lancamento).toBeNull()
+    expect(r.devolvido).toBe(0)
+    expect(r.absorvido).toBe(40)
+    expect(estado.lancamentos).toHaveLength(lancamentos)
+    expect(estornos(estado)[0]).toMatchObject({ valorDevolvido: 0, valorAbsorvido: 40, estornoLancamentoId: undefined })
+    expect(() => estornarTroco(estado, 'padaria', troco.id, 'de novo')).toThrow(/já foi estornado/)
+  })
+
+  it('a outra loja não estorna o meu troco, e depósito não é troco', () => {
+    const estado = comLojasComCredito()
+    const troco = darCashback(estado, 'padaria', 'ana', 200, { presencial: true })
+    const deposito = estado.lancamentos.find((l) => l.tipo === 'deposito' && l.para === contaCredito('padaria'))!
+
+    expect(() => estornarTroco(estado, 'pizzaria', troco.id, 'devolveu')).toThrow(/não é um troco dado por esta loja/)
+    expect(() => estornarTroco(estado, 'padaria', deposito.id, 'devolveu')).toThrow(/não é um troco dado por esta loja/)
+    expect(() => estornarTroco(estado, 'padaria', 'nao-existe', 'devolveu')).toThrow(/não é um troco dado por esta loja/)
+    expect(saldo(estado, contaAcumulo('ana'))).toBe(20)
+    expect(estornos(estado)).toHaveLength(0)
+  })
+
+  it('o prazo é de 30 dias: com 31 a loja é mandada à administração; com 29 ainda dá', () => {
+    const velho = comLojasComCredito()
+    const trocoVelho = darCashback(velho, 'padaria', 'ana', 200, { presencial: true })
+    avancarDias(velho, 31)
+    expect(podeEstornar(velho, 'padaria', trocoVelho.id)).toBe(false)
+    expect(() => estornarTroco(velho, 'padaria', trocoVelho.id, 'devolveu')).toThrow(/vale até 30 dias/)
+    expect(saldo(velho, contaAcumulo('ana'))).toBe(20)
+
+    const novo = comLojasComCredito()
+    const trocoNovo = darCashback(novo, 'padaria', 'ana', 200, { presencial: true })
+    avancarDias(novo, 29)
+    expect(podeEstornar(novo, 'padaria', trocoNovo.id)).toBe(true)
+    expect(estornarTroco(novo, 'padaria', trocoNovo.id, 'devolveu').devolvido).toBe(20)
+  })
+
+  it('o prazo vem da configuração, e o mundo salvo sem o campo vale 30', () => {
+    const estado = comLojasComCredito()
+    expect(CONFIG_PADRAO.prazoEstornoDias).toBe(30)
+    expect(prazoDoEstorno(estado)).toBe(30)
+
+    // Mundo salvo antes de 08/12: sem o campo na configuração e sem a lista dos estornos.
+    const salvo = JSON.parse(JSON.stringify(estado)) as Estado
+    delete (salvo.config as Partial<typeof salvo.config>).prazoEstornoDias
+    delete (salvo as Partial<Estado>).estornos
+    expect(prazoDoEstorno(salvo)).toBe(30)
+    expect(estornos(salvo)).toEqual([])
+
+    estado.config.prazoEstornoDias = 7
+    const troco = darCashback(estado, 'padaria', 'ana', 200, { presencial: true })
+    avancarDias(estado, 8)
+    expect(() => estornarTroco(estado, 'padaria', troco.id, 'devolveu')).toThrow(/vale até 7 dias/)
+  })
+
+  it('o motivo é obrigatório (de 3 a 200 letras) e a recusa não mexe em nada', () => {
+    const estado = comLojasComCredito()
+    const troco = darCashback(estado, 'padaria', 'ana', 200, { presencial: true })
+    const credito = saldo(estado, contaCredito('padaria'))
+
+    for (const motivo of ['', '  ', 'ab', 'x'.repeat(201)]) {
+      expect(() => estornarTroco(estado, 'padaria', troco.id, motivo)).toThrow(/motivo do estorno/)
+    }
+    expect(saldo(estado, contaCredito('padaria'))).toBe(credito)
+    expect(saldo(estado, contaAcumulo('ana'))).toBe(20)
+    expect(estornos(estado)).toHaveLength(0)
+    expect(estornarTroco(estado, 'padaria', troco.id, 'x'.repeat(200)).devolvido).toBe(20)
+  })
+
+  it('o troco restrito (vale só na loja) é tirado do restrito, e nunca do "juntando"', () => {
+    const estado = comLojasComCredito()
+    darCashback(estado, 'padaria', 'ana', 300, { presencial: true }) // 30 juntando (outra compra)
+    const restrito = darCashback(estado, 'padaria', 'ana', 200, { presencial: true, restrito: true }) // 20 restrito
+
+    const r = estornarTroco(estado, 'padaria', restrito.id, 'devolveu')
+
+    expect(r.devolvido).toBe(20)
+    expect(saldo(estado, contaRestrita('ana', 'padaria'))).toBe(0)
+    expect(saldo(estado, contaAcumulo('ana'))).toBe(30) // o juntando de outra compra fica
+    expect(invarianteFecha(estado)).toBe(true)
+  })
+
+  it('o restrito já gasto também é absorvido pela loja', () => {
+    const estado = comLojasComCredito()
+    const restrito = darCashback(estado, 'padaria', 'ana', 200, { presencial: true, restrito: true }) // 20
+    pagar(estado, 'padaria', 'ana', 15, 15) // gastou 15 do restrito na própria padaria
+
+    const r = estornarTroco(estado, 'padaria', restrito.id, 'devolveu')
+
+    expect(r.devolvido).toBe(5)
+    expect(r.absorvido).toBe(15)
+  })
+
+  it('só o troco da loja que emitiu: o da outra loja, no mesmo "juntando", não é tocado', () => {
+    const estado = comLojasComCredito()
+    const daPadaria = darCashback(estado, 'padaria', 'ana', 200, { presencial: true }) // 20
+    darCashback(estado, 'pizzaria', 'ana', 50, { presencial: true }) // 10 da pizzaria
+    expect(saldo(estado, contaAcumulo('ana'))).toBe(30)
+
+    const r = estornarTroco(estado, 'padaria', daPadaria.id, 'devolveu')
+
+    expect(r.devolvido).toBe(20)
+    expect(saldo(estado, contaAcumulo('ana'))).toBe(10)
+    expect(estado.lotes.find((l) => l.conta === contaAcumulo('ana'))?.emissor).toBe('pizzaria')
+  })
+
+  it('dos lotes mais novos para os mais velhos: estornar a compra de 20 deixa o lote de 30 inteiro', () => {
+    for (const mesmoDia of [false, true]) {
+      const estado = comLojasComCredito()
+      darCashback(estado, 'padaria', 'ana', 300, { presencial: true }) // 30
+      if (!mesmoDia) avancarDias(estado, 1)
+      const nova = darCashback(estado, 'padaria', 'ana', 200, { presencial: true }) // 20
+
+      const r = estornarTroco(estado, 'padaria', nova.id, 'devolveu a compra mais nova')
+
+      expect(r.devolvido).toBe(20)
+      const lotes = estado.lotes.filter((l) => l.conta === contaAcumulo('ana'))
+      expect(lotes.map((l) => l.valor)).toEqual([30])
+    }
+  })
+
+  it('o troco que já venceu não é "o que o cliente ainda tem"', () => {
+    const estado = comLojasComCredito()
+    const troco = darCashback(estado, 'padaria', 'ana', 200, { presencial: true })
+    for (const lote of estado.lotes.filter((l) => l.conta === contaAcumulo('ana'))) lote.venceEm = somarDias(HOJE, -1)
+
+    const r = estornarTroco(estado, 'padaria', troco.id, 'devolveu')
+
+    expect(r.devolvido).toBe(0)
+    expect(r.absorvido).toBe(20)
+    expect(saldo(estado, contaAcumulo('ana'))).toBe(20) // o vencimento cuida dele (vai para o fundo)
+  })
+
+  it('o estorno parcial: o cliente tinha só parte do troco daquela loja', () => {
+    const estado = comLojasComCredito()
+    const troco = darCashback(estado, 'padaria', 'ana', 200, { presencial: true }) // 20
+    // Ana gasta 12 do juntando? Não dá: o juntando só desce com o gatilho. Então tira o resto da conta à mão.
+    const lote = estado.lotes.find((l) => l.conta === contaAcumulo('ana'))!
+    lote.valor = 8
+    estado.lotes.push({ id: 'lote-fora', conta: PROMOCIONAL, valor: 12, emissor: 'plataforma', venceEm: null, criadoEm: HOJE })
+
+    const r = estornarTroco(estado, 'padaria', troco.id, 'devolveu')
+
+    expect(r.devolvido).toBe(8)
+    expect(r.absorvido).toBe(12)
+    expect(r.devolvido + r.absorvido).toBe(20)
+  })
+
+  it('o toque duplo: a mesma chave devolve o mesmo resultado e o crédito sobe uma vez só', () => {
+    const estado = comLojasComCredito()
+    const troco = darCashback(estado, 'padaria', 'ana', 200, { presencial: true })
+    const um = estornarTroco(estado, 'padaria', troco.id, 'devolveu', { chave: `estorno:${troco.id}` })
+    const credito = saldo(estado, contaCredito('padaria'))
+    const dois = estornarTroco(estado, 'padaria', troco.id, 'devolveu', { chave: `estorno:${troco.id}` })
+
+    expect(dois.lancamento?.id).toBe(um.lancamento?.id)
+    expect(dois).toMatchObject({ devolvido: 20, absorvido: 0 })
+    expect(saldo(estado, contaCredito('padaria'))).toBe(credito)
+    expect(estado.lancamentos.filter((l) => l.tipo === 'estorno')).toHaveLength(1)
+    expect(estornos(estado)).toHaveLength(1)
+
+    // A chave de OUTRA loja não devolve o resultado alheio: o troco não é dela, e é recusado.
+    expect(() => estornarTroco(estado, 'pizzaria', troco.id, 'espiando', { chave: `estorno:${troco.id}` })).toThrow(
+      /não é um troco dado por esta loja/,
+    )
+  })
+
+  it('o crédito que voltou serve para dar troco de novo, e a conta da rede fecha sem lote zerado', () => {
+    const estado = comLojasComCredito()
+    const troco = darCashback(estado, 'padaria', 'ana', 400, { presencial: true })
+    descerParaGastar(estado, 'ana', 30)
+    estornarTroco(estado, 'padaria', troco.id, 'devolveu')
+
+    expect(darCashback(estado, 'padaria', 'ana', 100, { presencial: true }).valor).toBe(10)
+    expect(estado.lotes.every((l) => l.valor > 0)).toBe(true)
+    expect(invarianteFecha(estado)).toBe(true)
+  })
+
+  it('a lista da loja: só diz que pode estornar o que é dela, está no prazo e ainda não foi estornado', () => {
+    const estado = comLojasComCredito()
+    const troco = darCashback(estado, 'padaria', 'ana', 200, { presencial: true })
+    expect(podeEstornar(estado, 'padaria', troco.id)).toBe(true)
+    expect(podeEstornar(estado, 'pizzaria', troco.id)).toBe(false)
+    expect(podeEstornar(estado, 'padaria', 'nao-existe')).toBe(false)
+    estornarTroco(estado, 'padaria', troco.id, 'devolveu')
+    expect(podeEstornar(estado, 'padaria', troco.id)).toBe(false)
   })
 })

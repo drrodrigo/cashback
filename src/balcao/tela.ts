@@ -19,6 +19,7 @@ import {
   dataCurta,
   emReais,
   fraseDoAtendimento,
+  fraseDoEstorno,
   lerValor,
   regraDaLoja,
   qualTelaDoBalcao,
@@ -28,6 +29,7 @@ import {
   type CompraConfirmada,
   type Lancamento,
   type MinhaLoja,
+  type TrocoEstornavel,
 } from './estado'
 import type { EstadoDaCamera } from './leitorQr'
 
@@ -41,6 +43,10 @@ export interface AcoesDoBalcao {
   darTrocoDaCobranca(cobrancaId: string): Promise<void>
   /** D1: a loja escolhe não dar troco naquela compra. */
   dispensarTroco(cobrancaId: string): Promise<void>
+  /** D2: estorna o troco de uma compra devolvida (com o motivo). */
+  estornarTroco(lancamentoId: string, motivo: string): Promise<void>
+  /** D2: abre (ou fecha, com `null`) o formulário do estorno daquele troco. */
+  abrirEstorno(lancamentoId: string | null): void
   pedirSaque(valor: number): Promise<void>
   limparAtendimento(): void
   escolher(modo: ModoDoAtendimento): void
@@ -66,6 +72,10 @@ export interface DadosDoBalcao {
   cobrancas: Cobranca[]
   /** D1: as compras pagas com troco que o cliente já confirmou e esperam o troco novo. */
   confirmadas: CompraConfirmada[]
+  /** D2: os trocos que a loja deu nos últimos 30 dias, para estornar se a compra for devolvida. */
+  trocosEstornaveis: TrocoEstornavel[]
+  /** D2: o troco que está com o formulário do estorno aberto. */
+  estornoAberto?: string | null
   extrato: Lancamento[]
   camera: EstadoDaCamera
   erro: string | null
@@ -487,6 +497,65 @@ function cartaoDasConfirmadas(
   return s
 }
 
+const TITULO_DO_ESTORNO = 'Compra devolvida? Estorne o troco'
+
+/**
+ * D2: os trocos que a loja deu nos últimos 30 dias. Compra devolvida: a loja estorna, o banco tira do cliente o que ele
+ * ainda tem daquela compra e devolve ao crédito da loja. O que ele já gastou, a loja absorve. Com o motivo.
+ */
+function cartaoDosTrocos(trocos: TrocoEstornavel[], acoes: AcoesDoBalcao, d: DadosDoBalcao): HTMLElement | null {
+  if (trocos.length === 0) return null
+  const s = el('section', { classe: 'ca-cartao ca-estornos' })
+  s.appendChild(el('h2', { texto: TITULO_DO_ESTORNO }))
+  s.appendChild(
+    el('p', {
+      classe: 'ca-dica',
+      texto: `O cliente devolveu a compra? O ${MARCA.moeda} dela volta para o crédito da loja: sai do que o cliente ainda tem; o que ele já gastou, a loja absorve. Vale por 30 dias.`,
+    }),
+  )
+  const lista = el('ul', { classe: 'ca-lista' })
+  for (const t of trocos) {
+    const compra = t.valor_compra ? ` numa compra de ${emReais(t.valor_compra)}` : ''
+    const linha: (Node | null)[] = [
+      el('strong', { texto: t.cliente_nome || 'Cliente' }),
+      el('span', { texto: ` ${emReais(t.valor)} de ${MARCA.moeda}${compra}` }),
+      el('span', { classe: 'ca-quando', texto: dataCurta(t.em) }),
+    ]
+    if (!t.pode_estornar) {
+      linha.push(
+        el('span', {
+          classe: 'ca-recado',
+          texto: ` Estornado: ${fraseDoEstorno(t.valor_devolvido ?? 0, t.valor_absorvido ?? 0)}.${t.motivo ? ` Motivo: ${t.motivo}.` : ''}`,
+        }),
+      )
+    } else if (d.estornoAberto === t.lancamento_id) {
+      const motivo = el('input')
+      motivo.type = 'text'
+      motivo.maxLength = 200
+      motivo.placeholder = 'Por que a compra foi devolvida?'
+      motivo.setAttribute('aria-label', 'Motivo do estorno')
+      const confirmar = el('button', { classe: 'ca-botao', texto: `Estornar ${emReais(t.valor)} de ${MARCA.moeda}` })
+      confirmar.disabled = d.ocupado
+      confirmar.addEventListener('click', () => void acoes.estornarTroco(t.lancamento_id, motivo.value))
+      const voltar = el('button', { classe: 'ca-link', texto: 'Voltar' })
+      voltar.addEventListener('click', () => acoes.abrirEstorno(null))
+      linha.push(
+        el('label', { classe: 'ca-campo' }, [el('span', { texto: 'Motivo do estorno' }), motivo]),
+        confirmar,
+        voltar,
+      )
+    } else {
+      const estornar = el('button', { classe: 'ca-link', texto: 'Estornar' })
+      estornar.disabled = d.ocupado
+      estornar.addEventListener('click', () => acoes.abrirEstorno(t.lancamento_id))
+      linha.push(estornar)
+    }
+    lista.appendChild(el('li', {}, linha))
+  }
+  s.appendChild(lista)
+  return s
+}
+
 function cartaoDasCobrancas(cobrancas: Cobranca[]): HTMLElement | null {
   if (cobrancas.length === 0) return null
   const s = el('section', { classe: 'ca-cartao' })
@@ -563,4 +632,6 @@ export function desenharBalcao(onde: HTMLElement, d: DadosDoBalcao, acoes: Acoes
   const cobrancas = cartaoDasCobrancas(d.cobrancas)
   if (cobrancas) onde.appendChild(cobrancas)
   onde.appendChild(cartaoDoExtrato(d.extrato))
+  const trocos = cartaoDosTrocos(d.trocosEstornaveis, acoes, d)
+  if (trocos) onde.appendChild(trocos)
 }

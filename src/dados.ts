@@ -19,7 +19,7 @@
 
 import { createClient } from '@supabase/supabase-js'
 import type { Carteira, CobrancaDoCliente, Lancamento, LojaDaRede } from './carteira/estado'
-import type { Cliente, Cobranca, CompraConfirmada, MinhaLoja } from './balcao/estado'
+import type { Cliente, Cobranca, CompraConfirmada, MinhaLoja, ResultadoDoEstorno, TrocoEstornavel } from './balcao/estado'
 import type { Achado, LojaAdmin, Painel, SaquePedido } from './admin/estado'
 import type { CarteirinhaDoClube, QrDaCarteirinha } from './carteirinha/estado'
 import type { Recarga, RecargaAdmin, RecargaCriada } from './recarga/estado'
@@ -68,6 +68,11 @@ const FRASES: Record<string, string> = {
   troco_da_cobranca_pendente: `Este cliente pagou parte da compra com ${MARCA.moeda}. Dê o ${MARCA.moeda} pelo botão da lista "Compras para dar o ${MARCA.moeda}": ele sai só sobre o que foi pago.`,
   troco_ja_resolvido: `O ${MARCA.moeda} dessa compra já foi resolvido. A lista foi atualizada.`,
   compra_toda_em_troco: `Essa compra foi paga toda em ${MARCA.moeda}, então não sobra valor pago para render ${MARCA.moeda}.`,
+  // D2 (0030): o estorno do troco quando a compra é devolvida.
+  motivo_invalido: 'Escreva o motivo do estorno, de 3 a 200 letras.',
+  troco_nao_encontrado: `Esse lançamento não é um ${MARCA.moeda} dado por esta loja.`,
+  troco_ja_estornado: `Esse ${MARCA.moeda} já foi estornado. A lista foi atualizada.`,
+  estorno_fora_do_prazo: `O prazo para estornar esse ${MARCA.moeda} já passou. Fale com a administração.`,
   so_admin: 'Esta conta não é de administrador.',
   empresa_do_qrunico_nao_encontrada: 'Essa empresa não está mais ativa no QR Único.',
   loja_do_catalogo_nao_encontrada: 'Essa loja não existe mais no Catálogo Online.',
@@ -298,6 +303,28 @@ export async function darTrocoDaCobranca(cobrancaId: string, validacaoId: string
     p_validacao: validacaoId,
   })
   if (error) throw error
+}
+
+/** D2: os trocos que esta loja deu dentro do prazo do estorno, com o que já foi estornado. */
+export async function lerTrocosEstornaveis(): Promise<TrocoEstornavel[]> {
+  const { data, error } = await cliente().rpc('cash_balcao_trocos_estornaveis')
+  if (error) throw error
+  return (data as TrocoEstornavel[] | null) ?? []
+}
+
+/**
+ * D2: estorna o troco de uma compra devolvida. O banco tira do cliente o que ele ainda tem daquela compra (o resto a
+ * loja absorve) e devolve ao crédito da loja. A chave é a do próprio troco: o toque duplo não estorna duas vezes.
+ */
+export async function estornarTroco(lancamentoId: string, motivo: string): Promise<ResultadoDoEstorno> {
+  const { data, error } = await cliente().rpc('cash_balcao_estornar_troco', {
+    p_lancamento: lancamentoId,
+    p_motivo: motivo,
+    p_chave: `estorno:${lancamentoId}`,
+  })
+  if (error) throw error
+  const linha = (Array.isArray(data) ? data[0] : data) as ResultadoDoEstorno | null
+  return { devolvido: Number(linha?.devolvido ?? 0), absorvido: Number(linha?.absorvido ?? 0) }
 }
 
 /** A loja escolhe não dar troco naquela compra. */

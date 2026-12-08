@@ -9,7 +9,7 @@
 
 import { describe, expect, it, vi } from 'vitest'
 import { desenharBalcao, type AcoesDoBalcao, type DadosDoBalcao } from './tela'
-import type { Cliente, CompraConfirmada, MinhaLoja } from './estado'
+import type { Cliente, CompraConfirmada, MinhaLoja, TrocoEstornavel } from './estado'
 
 const LOJA: MinhaLoja = {
   loja_id: 'l1',
@@ -39,6 +39,8 @@ function acoes(sobre: Partial<AcoesDoBalcao> = {}): AcoesDoBalcao {
     cobrar: vi.fn(async () => undefined),
     darTrocoDaCobranca: vi.fn(async () => undefined),
     dispensarTroco: vi.fn(async () => undefined),
+    estornarTroco: vi.fn(async () => undefined),
+    abrirEstorno: vi.fn(),
     pedirSaque: vi.fn(async () => undefined),
     limparAtendimento: vi.fn(),
     escolher: vi.fn(),
@@ -56,6 +58,7 @@ function montar(sobre: Partial<DadosDoBalcao> = {}, a: AcoesDoBalcao = acoes()):
     modo: 'dar',
     cobrancas: [],
     confirmadas: [],
+    trocosEstornaveis: [],
     extrato: [],
     camera: 'lendo',
     erro: null,
@@ -377,5 +380,79 @@ describe('D1: a compra paga com troco, depois que o cliente confirma', () => {
     const t = montar({ cliente: CLIENTE, modo: 'cobrar', confirmadas: [CONFIRMADA] })
     expect(t.querySelector('input[aria-label="Valor da compra"]')).toBeTruthy()
     expect(t.querySelector('input[aria-label="Quanto em troco"]')).toBeTruthy()
+  })
+})
+
+// --- D2 (0030): o estorno do troco quando a compra é devolvida -------------------------------------------
+
+const TROCO: TrocoEstornavel = {
+  lancamento_id: 'l9',
+  em: '2026-12-08T10:00:00Z',
+  cliente_nome: 'Ana do Clube',
+  valor: 20,
+  valor_compra: 200,
+  pode_estornar: true,
+  estornado_em: null,
+  valor_devolvido: null,
+  valor_absorvido: null,
+  motivo: null,
+}
+
+describe('D2: compra devolvida, a loja estorna o troco', () => {
+  it('lista os trocos dos últimos 30 dias, cada um com o seu botão "Estornar"', () => {
+    const t = montar({ trocosEstornaveis: [TROCO, { ...TROCO, lancamento_id: 'l10', cliente_nome: 'Beto', valor: 5 }] })
+    expect(texto(t)).toContain('Compra devolvida? Estorne o troco')
+    expect(texto(t)).toContain('R$ 20,00 de troco numa compra de R$ 200,00')
+    expect(botoes(t).filter((b) => b === 'Estornar')).toHaveLength(2)
+  })
+
+  it('sem troco nenhum para estornar, o cartão nem aparece', () => {
+    expect(texto(montar({ trocosEstornaveis: [] }))).not.toContain('Compra devolvida?')
+  })
+
+  it('"Estornar" só abre o formulário daquele troco (ainda não mexe em dinheiro)', () => {
+    const a = acoes()
+    const t = montar({ trocosEstornaveis: [TROCO] }, a)
+    acharBotao(t, 'Estornar')!.click()
+    expect(a.abrirEstorno).toHaveBeenCalledWith('l9')
+    expect(a.estornarTroco).not.toHaveBeenCalled()
+  })
+
+  it('com o formulário aberto: pede o motivo e só estorna ao confirmar, mandando o motivo digitado', () => {
+    const a = acoes()
+    const t = montar({ trocosEstornaveis: [TROCO], estornoAberto: 'l9' }, a)
+    expect(t.querySelector('input[aria-label="Motivo do estorno"]')).toBeTruthy()
+    digitar(t, 'Motivo do estorno', 'produto com defeito')
+    acharBotao(t, 'Estornar R$ 20,00 de troco')!.click()
+    expect(a.estornarTroco).toHaveBeenCalledWith('l9', 'produto com defeito')
+    acharBotao(t, 'Voltar')!.click()
+    expect(a.abrirEstorno).toHaveBeenCalledWith(null)
+  })
+
+  it('o formulário aberto é só do troco escolhido: o outro continua com o botão simples', () => {
+    const t = montar({
+      trocosEstornaveis: [TROCO, { ...TROCO, lancamento_id: 'l10', cliente_nome: 'Beto' }],
+      estornoAberto: 'l9',
+    })
+    expect(t.querySelectorAll('input[aria-label="Motivo do estorno"]')).toHaveLength(1)
+    expect(botoes(t).filter((b) => b === 'Estornar')).toHaveLength(1)
+  })
+
+  it('o troco já estornado mostra o resultado e o motivo, e NÃO oferece estornar de novo', () => {
+    const t = montar({
+      trocosEstornaveis: [
+        { ...TROCO, pode_estornar: false, estornado_em: '2026-12-08', valor_devolvido: 15, valor_absorvido: 5, motivo: 'devolveu' },
+      ],
+      estornoAberto: 'l9',
+    })
+    expect(texto(t)).toContain('Estornado: Voltaram R$ 15,00 ao crédito da loja; R$ 5,00 o cliente já tinha gasto e a loja absorveu.')
+    expect(texto(t)).toContain('Motivo: devolveu.')
+    expect(botoes(t)).not.toContain('Estornar')
+    expect(t.querySelector('input[aria-label="Motivo do estorno"]')).toBeNull()
+  })
+
+  it('a tela não usa a palavra proibida (a marca mora num lugar só)', () => {
+    const t = montar({ trocosEstornaveis: [TROCO], estornoAberto: 'l9' })
+    expect(texto(t).toLowerCase()).not.toMatch(/cash/)
   })
 })
