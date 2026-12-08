@@ -12,6 +12,7 @@
 import { documentoFormatado, linkDoWhatsapp, type OrigemDaAprovacao, type PedidoDeLojaAdmin } from '../loja/estado'
 import { situacaoDaRecarga, type RecargaAdmin } from '../recarga/estado'
 import { tituloComIcone } from '../lib/marcaNaTela'
+import { campoDeSenha } from '../lib/campoDeSenha'
 import { MARCA } from '../marca'
 import {
   emPercentual,
@@ -161,15 +162,11 @@ function telaEntrar(acoes: AcoesDoAdmin, d: DadosDoAdmin): HTMLElement {
   email.required = true
   email.placeholder = 'seu@email.com'
   email.setAttribute('aria-label', 'E-mail')
-  const senha = el('input')
-  senha.type = 'password'
-  senha.required = true
-  senha.placeholder = 'sua senha'
-  senha.setAttribute('aria-label', 'Senha')
+  const { caixa: caixaDaSenha, entrada: senha } = campoDeSenha()
   const entrar = el('button', { classe: 'ca-botao', texto: d.ocupado ? 'Entrando…' : 'Entrar' })
   entrar.type = 'submit'
   entrar.disabled = d.ocupado
-  form.append(email, senha, entrar)
+  form.append(email, caixaDaSenha, entrar)
   form.addEventListener('submit', (e) => {
     e.preventDefault()
     void acoes.entrar(email.value, senha.value)

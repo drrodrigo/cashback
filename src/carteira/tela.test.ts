@@ -67,6 +67,18 @@ describe('quem não entrou', () => {
     expect(t.querySelector('input[type="password"]')).not.toBeNull()
   })
 
+  it('o campo de senha tem o olhinho para ver o que digitou (e ele não envia o login)', () => {
+    const t = montar({ logado: false, carteira: null })
+    const senha = t.querySelector<HTMLInputElement>('input[aria-label="Senha"]')!
+    const olho = t.querySelector<HTMLButtonElement>('button[aria-label="Mostrar a senha"]')!
+    expect(olho).not.toBeNull()
+    expect(olho.type).toBe('button')
+    senha.value = 'abc123'
+    olho.click()
+    expect(senha.type).toBe('text')
+    expect(senha.value).toBe('abc123')
+  })
+
   it('NÃO vê o botão de ativar antes de entrar', () => {
     // Botão que pede login para funcionar é meia porta: a pessoa toca e toma erro.
     expect(botoes(montar({ logado: false, carteira: null }))).not.toContain('Ativar o Troco Prime')

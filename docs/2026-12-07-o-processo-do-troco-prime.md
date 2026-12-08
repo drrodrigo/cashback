@@ -17,6 +17,12 @@
 pontos, **não saca** e **não passa** para outra pessoa. Fala-se "troco" e "pontos"; nunca "moeda" nem "meio de pagamento".
 **1 ponto = R$ 1.**
 
+> **08/12 (ele): o cliente entra pelo BipeChat**, o app que baixa no celular: *"Dentro do BipChat ele vai entrar com a conta
+> dele do BipChat (...) Nós vamos criar dentro do BipChat o saldo. Ele vai ver o saldo, ele vai ver o extrato, ele vai ver
+> tudo lá"*, e no site também pode entrar, lendo o QR Code, *"igual a gente está fazendo o CRM"*. Isto muda o "cadastro
+> principal no QR Bio" de 06/12. **Ainda não foi programado**; o que já existe (as funções internas "por sócio" da `0019`) é a
+> base. As três perguntas em aberto estão no `CLAUDE.md`, na seção do site.
+
 ## 2. A conta corrente
 
 Uma conta é só um nome; quem guarda valor é o **lote**, e cada lote sabe **quem pagou** por ele (`emissor`) e **quando

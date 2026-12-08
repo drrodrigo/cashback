@@ -94,6 +94,17 @@ describe('antes do balcão', () => {
     expect(texto(t)).toContain('mesmo e-mail e a mesma senha do Clube Prime')
   })
 
+  it('o campo de senha tem o olhinho para ver o que digitou', () => {
+    const t = montar({ logado: false })
+    const senha = t.querySelector<HTMLInputElement>('input[aria-label="Senha"]')!
+    const olho = t.querySelector<HTMLButtonElement>('button[aria-label="Mostrar a senha"]')!
+    expect(olho).not.toBeNull()
+    expect(olho.type).toBe('button')
+    senha.value = 'abc123'
+    olho.click()
+    expect(senha.type).toBe('text')
+  })
+
   // 🔴 O CASO QUE EVITA O BALCÃO VAZIO. Quem entrou e não tem loja precisa ler
   // isso, não uma tela sem botão -- inclusive quem VENDEU a loja, porque quem
   // decide é o banco a cada chamada.

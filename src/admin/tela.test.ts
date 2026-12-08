@@ -112,6 +112,16 @@ describe('as telas de antes do painel', () => {
     expect(t.texto()).toContain('Entrar como administrador')
     expect(t.texto()).not.toContain('A conta da rede')
   })
+  it('o campo de senha tem o olhinho para ver o que digitou', () => {
+    const t = montar(dados({ logado: false, painel: null }))
+    const senha = t.onde.querySelector<HTMLInputElement>('input[aria-label="Senha"]')!
+    const olho = t.onde.querySelector<HTMLButtonElement>('button[aria-label="Mostrar a senha"]')!
+    expect(olho).not.toBeNull()
+    expect(olho.type).toBe('button')
+    senha.value = 'abc123'
+    olho.click()
+    expect(senha.type).toBe('text')
+  })
   it('o banco disse so_admin: diz que a conta não é de administrador e aponta o balcão', () => {
     const t = montar(dados({ naoEAdmin: true }))
     expect(t.texto()).toContain('Esta conta não é de administrador')

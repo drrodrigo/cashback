@@ -391,6 +391,41 @@ button.discreto:hover { background: var(--surface-2); color: var(--ink); }
   font-size: max(1rem, 16px);
 }
 
+/* O campo de senha com o olhinho (08/12): o botão fica dentro do campo, à direita, com alvo de toque de 44px. */
+.ca-senha {
+  position: relative;
+}
+.ca-senha input {
+  padding-right: 3rem;
+}
+.ca-olho {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  border-radius: 0 10px 10px 0;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+/* O `button:hover` geral da casa pinta de verde: o olhinho não, senão o ícone some sob o dedo. */
+.ca-olho:hover,
+.ca-olho:active,
+.ca-olho[aria-pressed='true'] {
+  background: transparent;
+  color: var(--accent);
+}
+.ca-olho:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
 .ca-botao {
   display: inline-block;
   padding: 0.8rem 1rem;

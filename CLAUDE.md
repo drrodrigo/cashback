@@ -88,7 +88,7 @@ arquivos na ordem e a produção não tinha a mesma ordem.
 
 ```bash
 npm install                 # na 1a vez precisa de --legacy-peer-deps (ver vitest.config.ts)
-npm test                    # 372 testes (o motor, as telas, o /app e o /beta, a carteirinha, a logo, a recarga, o cadastro, o site, as travas)
+npm test                    # 380 testes (o motor, as telas, o /app e o /beta, a carteirinha, a logo, a recarga, o cadastro, o site, as travas)
 npm run build               # com as VITE_*; sem elas o `assets/dados-*.js` sai com 2,8 kB
                             # em vez de 219 kB (olhe ESSE arquivo, não o index-*.js)
 npm run dev
@@ -287,6 +287,22 @@ https://cashback-snowy.vercel.app/inicio. Medido no ar em 06/12: `trocoprime.com
   ganhar** → `https://www.qrbio.com.br/cadastro`; **Entrar** → `https://www.qrbio.com.br/entrar`; **Quero ser loja** →
   `/app#loja` (a loja continua no aplicativo do Troco Prime). A ponte do QR Bio (`public.qrbio_troco*`: ver, ativar,
   liberar, confirmar e lojas) está no banco desde 19/11; a tela de lá é da conversa do QR Bio.
+- 🔴 **O CLIENTE ENTRA PELO BIPECHAT (ele, 08/12; muda a decisão de 06/12 acima, que fazia do QR Bio o cadastro principal):**
+  *"Para entrar no Troco Prime, é pelo BipChat. Nós vamos como usuário final, BipChat. Tem que baixar o BipChat. Dentro do
+  BipChat ele vai entrar com a conta dele do BipChat (...) Nós vamos criar dentro do BipChat o saldo. Ele vai ver o saldo,
+  ele vai ver o extrato, ele vai ver tudo lá. (...) Aí a gente pode até colocar no site, ele pode entrar lá no site, mas
+  entrando, lendo o QR Code, a gente vai fazer igual a gente está fazendo o CRM."* Ou seja: a porta do cliente é o **app
+  BipeChat** (saldo, extrato e o resto lá dentro), e o site também pode ter entrada, por **leitura de QR Code**, no mesmo
+  jeito do CRM do BipeChat. 🔴 **Nada disto foi programado ainda**: é decisão de produto, registrada para a próxima
+  conversa. O que existe hoje e serve de base: as 7 funções internas "por sócio" da `0019` (`cash.carteira_do_membro`,
+  `aderir_membro`, `descer_do_membro`, `cobrancas_do_membro`, `confirmar_do_membro`, `extrato_do_membro`,
+  `restritos_do_membro`, só `service_role`), que o QR Bio já usa por uma ponte; o BipeChat usaria o mesmo caminho (a
+  ponte do lado dele acha o sócio e chama a interna; a chave de idempotência começaria com `bipechat:`). A tela do cliente
+  aqui (`/app`, `/beta`) continua servindo de reserva, como ele pediu em 19/11 (*"se der algum problema (...) ele pode
+  entrar pela web"*). **Em aberto, para ele:** (1) como o BipeChat acha o membro do Clube Prime: pelo e-mail ou pelo
+  telefone? (2) o QR Bio continua sendo uma porta também, ou o BipeChat passa a ser a única? (3) o "QR Code" do site é o
+  da carteirinha, para a loja ler, ou um QR para o cliente entrar no BipeChat? Quem programa as telas é a conversa do
+  BipeChat; mudar nome, assinatura ou coluna das funções acima é avisar essa conversa e a do QR Bio ANTES.
 - Rodapé da casa: *Desenvolvido por Soluções da Web · QR Único Ltda · CNPJ 43.115.644/0001-38*.
 - **As imagens do site** (em `public/`). A **ilustração** (`ilustracao-balcao.webp`, 1200×900) veio do ChatGPT em 06/12: a cliente
   mostrando o QR e o padeiro lendo, com a seta laranja do troco voltando; vai no **alto**. Ela não tem texto nem moeda (regra
