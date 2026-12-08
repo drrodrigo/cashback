@@ -2,9 +2,8 @@
 
 > **O processo (07/12):** [`docs/2026-12-07-o-processo-do-troco-prime.md`](docs/2026-12-07-o-processo-do-troco-prime.md): a conta
 > corrente, o ciclo do troco passo a passo, o sistema de desconto, e o que **não tinha regra** (troco sobre compra paga com
-> troco, estorno, pontos fixos), cada um com a recomendação. Ele aprovou em 08/12 e **D1, D2 e D3 estão programadas e
-> testadas (migrations `0029`, `0030`, `0031`), mas só no repositório e no banco de mentira: o banco de verdade só muda com a
-> palavra dele** (a produção está em `cash_0028`).
+> troco, estorno, pontos fixos), cada um com a recomendação. Ele aprovou em 08/12 e **D1, D2 e D3 estão no ar desde 08/12**
+> (migrations `0029`, `0030`, `0031`, aplicadas com o "pode por no ar" dele e conferidas função por função).
 
 > **Começando aqui? Leia a passagem:**
 > [`docs/2026-12-04-passagem-troco-prime.md`](docs/2026-12-04-passagem-troco-prime.md) — onde o
@@ -386,10 +385,11 @@ você vai me mostrando e eu vou testando e vou te falando o que mudar"*.
   `service_role`): as lojas ativas, com os elos (Catálogo = `reivindicado_por_loja_id`, QR Único, parceiro do Clube) e as
   duas regras. Pedido feito à conversa do Mapps em 22/11. **Falta:** a marca e o filtro do lado do Mapps, e então a porta
   "Mapa" no aplicativo, embutindo o Mapps com o filtro Troco Prime.
-- **As três regras do processo (08/12, `0029`, `0030`, `0031`): programadas, ainda NÃO no ar.** Ele aprovou as recomendações
-  de `docs/2026-12-07-o-processo-do-troco-prime.md` (seção 5, com o "Como ficou" de cada uma). A produção continua em
-  `cash_0028`; aplicar `cash_0029_troco_so_sobre_o_pago`, `cash_0030_estorno_do_troco` e `cash_0031_pontos_fixos_por_compra`
-  **só com a palavra dele**, nessa ordem (a 0031 recria `cash.dar_cashback`, que a 0029 já tinha deixado como o repositório).
+- **As três regras do processo (08/12, `0029`, `0030`, `0031`): NO AR.** Ele aprovou as recomendações
+  de `docs/2026-12-07-o-processo-do-troco-prime.md` (seção 5, com o "Como ficou" de cada uma) e, em 08/12, mandou pôr no ar
+  ("pode por no ar"). Subiram como `cash_0029_troco_so_sobre_o_pago`, `cash_0030_estorno_do_troco` e
+  `cash_0031_pontos_fixos_por_compra`; as 97 funções bateram com o banco de mentira (md5) e o detalhe está em
+  `supabase/APLICADO-NA-PRODUCAO.md`.
   - **D1 (`0029`): o troco é só sobre o pago.** O BANCO calcula o valor pago (compra − troco usado) a partir da cobrança
     confirmada; enquanto ela espera troco, a porta do balcão que aceita valor digitado recusa
     (`troco_da_cobranca_pendente`). O balcão mostra "Compras para dar o troco" e olha de novo a cada 4 s.

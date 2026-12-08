@@ -103,9 +103,9 @@ disso.
 
 Procurei no código e nas 24 migrations. Estas eram as quatro coisas **sem regra**, e a cada uma a minha recomendação.
 
-> **08/12:** ele aprovou as recomendações ("Ok") e **D1, D2 e D3 estão programadas e testadas**, na ordem, no repositório e
-> no banco de mentira (migrations `0029`, `0030` e `0031`). **Ainda não estão no ar:** o banco de verdade só muda com a
-> palavra dele. O que cada uma ficou fazendo e o que decidi onde a recomendação não dizia está abaixo, em **Como ficou**.
+> **08/12:** ele aprovou as recomendações ("Ok") e depois mandou pôr no ar ("pode por no ar"). **D1, D2 e D3 estão no ar**
+> (migrations `0029`, `0030` e `0031`, aplicadas nessa ordem no banco de verdade e conferidas função por função). O que cada
+> uma ficou fazendo e o que decidi onde a recomendação não dizia está abaixo, em **Como ficou**.
 
 ### 🔴 D1. Troco sobre a compra paga **com troco**
 
@@ -176,10 +176,9 @@ quanto**, e **contador e advogado antes do primeiro depósito**.
 | Cadastro e aprovação da loja | **feito** |
 | Desconto no caixa + troco (as duas formas) | **feito** (`0023`) |
 | Vencimento automático | **feito** (todo dia, 04:11 em Brasília) |
-| Banco hoje | **0 lojas, 2 clientes, 0 lançamentos**: ninguém usou ainda |
-| D1 (troco só sobre o pago), D2 (estorno), D3 (pontos fixos) | 🟡 **programado e testado no banco de mentira (08/12); falta o OK dele para o banco de verdade** |
+| Banco hoje | **0 lojas, 3 clientes, 0 lançamentos** (08/12): ninguém usou ainda |
+| D1 (troco só sobre o pago), D2 (estorno), D3 (pontos fixos) | 🟢 **no ar desde 08/12** |
 | Aviso de vencimento, mensalidade | 🔴 **sem regra** (dele) |
 
-**Ordem em que foram programadas (08/12):** **D1** (`0029`), **D2** (`0030`), **D3** (`0031`). Cada uma foi para o banco de
-mentira primeiro, com defeitos plantados para provar que o teste pega. **Para o banco de verdade, só com o OK dele**, e na
-mesma ordem (a `0031` mexe na função que a `0029` já tinha mudado).
+**Ordem em que foram programadas e postas no ar (08/12):** **D1** (`0029`), **D2** (`0030`), **D3** (`0031`). Cada uma foi para o
+banco de mentira primeiro, com defeitos plantados para provar que o teste pega, e só depois para o banco de verdade, com o OK dele.
