@@ -57,6 +57,10 @@ export interface Loja {
   nome: string
   /** Quanto por cento da compra ela devolve em cash. */
   cashbackPercentual: number
+  /** D3 (0031): o troco FIXO que ela dá em cada compra, além do percentual (0 ou ausente = sem fixo). */
+  trocoFixo?: number
+  /** D3: a compra mínima (o valor que serve de base ao troco) para ganhar o fixo (0 ou ausente = sem mínimo). */
+  compraMinimaDoTroco?: number
 }
 
 export interface Cliente {
@@ -367,6 +371,17 @@ export function depositar(estado: Estado, lojaId: string, valor: number, chave?:
   return lancamento
 }
 
+/**
+ * D3 (0031): o troco FIXO que a loja dá nesta compra, além do percentual. Só quando a compra (a base do troco: com a
+ * D1, o valor PAGO) chega no mínimo da loja, e nunca passa do que ainda cabe na compra (o lançamento não vale mais que
+ * a compra). O banco (`cash.dar_cashback`, 0031) faz a mesma conta.
+ */
+export function trocoFixoDaCompra(loja: Loja, valorCompra: number, doPercentual: number): number {
+  const fixo = loja.trocoFixo ?? 0
+  if (!(fixo > 0) || arredondar(valorCompra) < (loja.compraMinimaDoTroco ?? 0)) return 0
+  return arredondar(Math.max(Math.min(fixo, arredondar(valorCompra) - doPercentual), 0))
+}
+
 export interface OpcoesCashback {
   /** Compra no balcão ganha o multiplicador; pela internet, não. */
   presencial?: boolean
@@ -394,7 +409,9 @@ export function darCashback(
   if (valorCompra <= 0) throw new ErroDeRegra('Valor da compra precisa ser maior que zero.')
 
   const multiplicador = opcoes.presencial ? estado.config.multiplicadorPresencial : 1
-  const valor = arredondar((valorCompra * loja.cashbackPercentual) / 100 * multiplicador)
+  const doPercentual = arredondar((valorCompra * loja.cashbackPercentual) / 100 * multiplicador)
+  const fixo = trocoFixoDaCompra(loja, valorCompra, doPercentual)
+  const valor = arredondar(doPercentual + fixo)
   if (valor <= 0) throw new ErroDeRegra(`O ${MARCA.moeda} calculado ficou em zero.`)
 
   const destino = opcoes.restrito ? contaRestrita(clienteId, lojaId) : contaAcumulo(clienteId)
@@ -412,7 +429,7 @@ export function darCashback(
     para: destino,
     valor,
     valorCompra,
-    descricao: `${loja.nome}: compra de ${rs(valorCompra)}${opcoes.presencial ? ' na loja' : ' pela internet'} rendeu ${tr(valor)}${opcoes.restrito ? ' só para usar aqui' : ''}`,
+    descricao: `${loja.nome}: compra de ${rs(valorCompra)}${opcoes.presencial ? ' na loja' : ' pela internet'} rendeu ${tr(valor)}${fixo > 0 ? ` (${fixo.toFixed(2).replace('.', ',')} fixos da loja)` : ''}${opcoes.restrito ? ' só para usar aqui' : ''}`,
   })
   conferirInvariante(estado)
   return lancamento

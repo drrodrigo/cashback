@@ -31,6 +31,7 @@ import {
   saldoTotal,
   somarDias,
   valorPagoDaCobranca,
+  trocoFixoDaCompra,
   type Estado,
 } from './livro'
 
@@ -783,5 +784,103 @@ describe('D2: o estorno (o cliente devolve a compra)', () => {
     expect(podeEstornar(estado, 'padaria', 'nao-existe')).toBe(false)
     estornarTroco(estado, 'padaria', troco.id, 'devolveu')
     expect(podeEstornar(estado, 'padaria', troco.id)).toBe(false)
+  })
+})
+
+describe('D3: pontos fixos por compra (o "10% + 5 pontos")', () => {
+  /** A padaria (10%) com crédito e o fixo/mínimo que o teste pedir. */
+  function padariaComFixo(fixo: number, minimo = 0): Estado {
+    const estado = cena()
+    depositar(estado, 'padaria', 2000)
+    depositar(estado, 'pizzaria', 2000)
+    estado.lojas[0].trocoFixo = fixo
+    estado.lojas[0].compraMinimaDoTroco = minimo
+    return estado
+  }
+
+  it('sem fixo nada muda: a compra de 200 a 10% rende 20 (a loja de antes, sem os campos)', () => {
+    const estado = cena()
+    depositar(estado, 'padaria', 2000)
+    expect(darCashback(estado, 'padaria', 'ana', 200, { presencial: true }).valor).toBe(20)
+    expect(estado.lancamentos.at(-1)?.descricao).not.toContain('fixos')
+  })
+
+  it('o fixo entra no MESMO lançamento: 200 a 10% + 5 = 25, uma linha só, tirada do crédito da loja', () => {
+    const estado = padariaComFixo(5)
+    const credito = saldo(estado, contaCredito('padaria'))
+    const antes = estado.lancamentos.length
+
+    const l = darCashback(estado, 'padaria', 'ana', 200, { presencial: true })
+
+    expect(l.valor).toBe(25)
+    expect(l.descricao).toContain('(5,00 fixos da loja)')
+    expect(estado.lancamentos).toHaveLength(antes + 1)
+    expect(saldo(estado, contaCredito('padaria'))).toBe(credito - 25)
+    expect(saldo(estado, contaAcumulo('ana'))).toBe(25)
+    expect(invarianteFecha(estado)).toBe(true)
+  })
+
+  it('sem mínimo, até a compra pequena ganha o fixo: 10% de 6 = 0,60 + 5 = 5,60', () => {
+    const estado = padariaComFixo(5)
+    expect(darCashback(estado, 'padaria', 'ana', 6, { presencial: true }).valor).toBe(5.6)
+  })
+
+  it('o troco inteiro nunca passa da compra: fixo 5 numa compra de 3 dá 3 (0,30 + 2,70)', () => {
+    const estado = padariaComFixo(5)
+    const l = darCashback(estado, 'padaria', 'ana', 3, { presencial: true })
+    expect(l.valor).toBe(3)
+    expect(l.descricao).toContain('(2,70 fixos da loja)')
+    expect(invarianteFecha(estado)).toBe(true)
+  })
+
+  it('com mínimo de 50: abaixo dele só o percentual; EXATAMENTE nele o fixo entra', () => {
+    const estado = padariaComFixo(5, 50)
+    expect(darCashback(estado, 'padaria', 'ana', 40, { presencial: true }).valor).toBe(4)
+    expect(darCashback(estado, 'padaria', 'ana', 49.99, { presencial: true }).valor).toBe(5)
+    expect(darCashback(estado, 'padaria', 'ana', 50, { presencial: true }).valor).toBe(10)
+  })
+
+  it('o mínimo olha o valor PAGO (D1): pago 70 rende 7 + 5 = 12; pago 50 rende só 5', () => {
+    const estado = padariaComFixo(5, 60)
+    darCashback(estado, 'padaria', 'ana', 400, { presencial: true, restrito: true }) // 40 + 5 fixos = 45 de troco restrito
+    const um = pedirPagamento(estado, 'padaria', 'ana', 100, 30)
+    confirmarPagamento(estado, um.id)
+    expect(darTrocoDaCobranca(estado, 'padaria', um.id).valor).toBe(12)
+    const dois = pedirPagamento(estado, 'padaria', 'ana', 65, 15) // pago 65 - 15 = 50: abaixo do mínimo de 60
+    confirmarPagamento(estado, dois.id)
+    expect(darTrocoDaCobranca(estado, 'padaria', dois.id).valor).toBe(5)
+  })
+
+  it('o estorno da D2 cobre o fixo: o troco de 25 volta inteiro ao crédito da loja', () => {
+    const estado = padariaComFixo(5)
+    const credito = saldo(estado, contaCredito('padaria'))
+    const l = darCashback(estado, 'padaria', 'ana', 200, { presencial: true })
+    const r = estornarTroco(estado, 'padaria', l.id, 'devolveu')
+    expect(r).toMatchObject({ devolvido: 25, absorvido: 0 })
+    expect(saldo(estado, contaCredito('padaria'))).toBe(credito)
+  })
+
+  it('o fixo também precisa de crédito: 20 + 5 = 25 não cabe em 22 e nada mexe', () => {
+    const estado = cena()
+    depositar(estado, 'padaria', 22)
+    estado.lojas[0].trocoFixo = 5
+    expect(() => darCashback(estado, 'padaria', 'ana', 200, { presencial: true })).toThrow(/Saldo insuficiente/)
+    expect(saldo(estado, contaCredito('padaria'))).toBe(22)
+    expect(saldo(estado, contaAcumulo('ana'))).toBe(0)
+    expect(darCashback(estado, 'padaria', 'ana', 100, { presencial: true }).valor).toBe(15)
+    expect(saldo(estado, contaCredito('padaria'))).toBe(7)
+  })
+
+  it('o fixo não depende de presencial ou internet', () => {
+    const estado = padariaComFixo(5)
+    expect(darCashback(estado, 'padaria', 'ana', 200, { presencial: false }).valor).toBe(25)
+  })
+
+  it('a conta pura: trocoFixoDaCompra devolve só o fixo que cabe, e zero abaixo do mínimo', () => {
+    const loja = { id: 'x', nome: 'X', cashbackPercentual: 10, trocoFixo: 5, compraMinimaDoTroco: 50 }
+    expect(trocoFixoDaCompra(loja, 49.99, 5)).toBe(0)
+    expect(trocoFixoDaCompra(loja, 50, 5)).toBe(5)
+    expect(trocoFixoDaCompra({ ...loja, compraMinimaDoTroco: 0 }, 3, 0.3)).toBe(2.7)
+    expect(trocoFixoDaCompra({ id: 'y', nome: 'Y', cashbackPercentual: 10 }, 100, 10)).toBe(0) // a loja de antes
   })
 })

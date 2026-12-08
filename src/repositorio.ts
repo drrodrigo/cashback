@@ -72,7 +72,17 @@ export interface Repositorio {
   lerPainel(): Promise<Painel | null>
   buscarLojistas(busca: string): Promise<Achado[]>
   vincularLojista(origem: Achado['origem'], origemId: string, percentual: number): Promise<string>
-  salvarRegrasDaLoja(lojaId: string, troco: number, descontoNoCaixa: number): Promise<void>
+  /**
+   * As regras da loja. Com `trocoFixo` e `compraMinima` (D3, 0031) muda as quatro; sem eles, só as duas porcentagens e o
+   * fixo que a loja já tem fica como está (é o que o "vincular" faz).
+   */
+  salvarRegrasDaLoja(
+    lojaId: string,
+    troco: number,
+    descontoNoCaixa: number,
+    trocoFixo?: number,
+    compraMinima?: number,
+  ): Promise<void>
   lerLojasDoAdmin(): Promise<LojaAdmin[]>
   registrarDeposito(lojaId: string, valor: number, chave: string): Promise<void>
   lerSaquesPedidos(): Promise<SaquePedido[]>

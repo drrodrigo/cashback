@@ -10,7 +10,9 @@ import {
   fraseDoAtendimento,
   lerValor,
   qualTelaDoBalcao,
+  regraDaLoja,
   tetoDaCobranca,
+  trocoDaCompra,
   type Cliente,
   type MinhaLoja,
 } from './estado'
@@ -160,5 +162,59 @@ describe('o que o QR carrega', () => {
     expect(extrairToken('https://exemplo.com')).toBeNull()
     expect(extrairToken('00000000-0000-0000-0000-000000000000')).toBeNull()
     expect(extrairToken('')).toBeNull()
+  })
+})
+
+// D3 (0031): o "10% + R$ 5 fixos". Valores à mão; a conta é a mesma de `cash.dar_cashback`.
+describe('D3: o troco fixo por compra, na prévia do balcão', () => {
+  it('10% de 200 + 5 fixos = 25: a prévia separa o que vem de cada um', () => {
+    expect(trocoDaCompra(200, 10, 5, 0)).toEqual({ doPercentual: 20, fixo: 5, total: 25 })
+    expect(cashbackDaCompra(200, 10, 5, 0)).toBe(25)
+  })
+
+  it('sem fixo (ou fixo zero) nada muda: a conta de antes', () => {
+    expect(trocoDaCompra(200, 10)).toEqual({ doPercentual: 20, fixo: 0, total: 20 })
+    expect(trocoDaCompra(200, 10, 0, 100)).toEqual({ doPercentual: 20, fixo: 0, total: 20 })
+  })
+
+  // 🔴 O mínimo é "a partir de": compra IGUAL ao mínimo leva o fixo, uma moeda abaixo não leva.
+  it('o fixo só vale com a compra no mínimo, e exatamente no mínimo vale', () => {
+    expect(trocoDaCompra(49.99, 10, 5, 50).fixo).toBe(0)
+    expect(trocoDaCompra(50, 10, 5, 50)).toEqual({ doPercentual: 5, fixo: 5, total: 10 })
+    expect(trocoDaCompra(120, 10, 5, 50).total).toBe(17)
+  })
+
+  // 🔴 O troco nunca passa do valor da compra. Numa compra de R$ 10 o fixo de 5 cabe inteiro (0,10 + 5 = 5,10); numa
+  // compra de R$ 3 ele é cortado em 3 - 0,03 = 2,97 e o total é a própria compra.
+  it('o fixo é cortado para o total não passar do valor da compra', () => {
+    expect(trocoDaCompra(10, 1, 5, 0)).toEqual({ doPercentual: 0.1, fixo: 5, total: 5.1 })
+    expect(trocoDaCompra(3, 1, 5, 0)).toEqual({ doPercentual: 0.03, fixo: 2.97, total: 3 })
+  })
+
+  it('compra zerada, negativa ou percentual zerado não rendem nem o fixo', () => {
+    expect(trocoDaCompra(0, 10, 5, 0).total).toBe(0)
+    expect(trocoDaCompra(-5, 10, 5, 0).total).toBe(0)
+    expect(trocoDaCompra(100, 0, 5, 0).total).toBe(0)
+  })
+})
+
+describe('D3: a regra da loja numa frase, com o fixo', () => {
+  const base = { cashback_percentual: 10, desconto_no_caixa: 0 }
+  it('sem fixo, a frase é a de antes', () => {
+    expect(regraDaLoja(base, 'troco')).toBe('Devolve 10% em troco a cada compra.')
+    expect(regraDaLoja({ ...base, troco_fixo: 0, compra_minima_do_troco: 50 }, 'troco')).toBe('Devolve 10% em troco a cada compra.')
+  })
+  it('com fixo e sem mínimo: "Mais R$ 5,00 de troco fixos em cada compra."', () => {
+    expect(regraDaLoja({ ...base, troco_fixo: 5 }, 'troco')).toBe('Devolve 10% em troco a cada compra. Mais R$ 5,00 de troco fixos em cada compra.')
+  })
+  it('com fixo e mínimo: diz a partir de quanto', () => {
+    expect(regraDaLoja({ ...base, troco_fixo: 5, compra_minima_do_troco: 50 }, 'troco')).toBe(
+      'Devolve 10% em troco a cada compra. Mais R$ 5,00 de troco fixos em cada compra de R$ 50,00 ou mais.',
+    )
+  })
+  it('junto com o desconto no caixa', () => {
+    expect(regraDaLoja({ cashback_percentual: 10, desconto_no_caixa: 5, troco_fixo: 2 }, 'troco')).toBe(
+      'Dá 5% de desconto no caixa e ainda devolve 10% em troco. Mais R$ 2,00 de troco fixos em cada compra.',
+    )
   })
 })

@@ -9,6 +9,8 @@
 // de todo troco que ele dá), pagar o saque que ele pediu e conferir que a conta fecha.
 // ---------------------------------------------------------------------------
 
+import { emReais } from '../balcao/estado'
+
 export { emReais, lerValor } from '../balcao/estado'
 
 /** A conferência da rede, como `public.cash_admin_painel()` devolve. */
@@ -51,6 +53,9 @@ export interface LojaAdmin {
   cashback_percentual: number
   /** O desconto que a loja dá direto no caixa, além do troco (0 = só troco). 19/11, migration 0023. */
   desconto_no_caixa: number
+  /** D3 (0031): o troco fixo por compra (0 ou ausente = sem fixo) e a compra mínima para ganhá-lo (0 = sem mínimo). */
+  troco_fixo?: number
+  compra_minima_do_troco?: number
   ativa: boolean
   cidade: string | null
   uf: string | null
@@ -126,16 +131,44 @@ export function lerDesconto(digitado: string): number | null {
 }
 
 /**
- * As duas formas de a loja premiar (decisão dele, 19/11), numa frase:
- * - só troco: "20% de troco";
- * - desconto no caixa + troco: "10% de desconto + 10% de troco".
- * `null` quando a soma passa de 100% (o banco recusa igual: `regras_passam_de_100`).
+ * Lê o troco fixo por compra (D3): "5", "2,50", "R$ 5". Vazio = 0 (sem fixo). De 0 a 1.000: o banco recusa igual.
  */
-export function regraEmTexto(troco: number, desconto: number): string | null {
+export function lerFixo(digitado: string): number | null {
+  return lerValorDaRegra(digitado, 1000)
+}
+
+/** Lê a compra mínima para ganhar o fixo (D3). Vazio = 0 (sem mínimo). De 0 a 100.000. */
+export function lerMinimoDoFixo(digitado: string): number | null {
+  return lerValorDaRegra(digitado, 100000)
+}
+
+function lerValorDaRegra(digitado: string, teto: number): number | null {
+  const limpo = digitado.replace(/\s/g, '').replace(/^R\$?/i, '').replace(',', '.')
+  if (limpo === '') return 0
+  if (!/^\d+(\.\d+)?$/.test(limpo)) return null
+  const n = Number(limpo)
+  return Number.isFinite(n) && n >= 0 && n <= teto ? n : null
+}
+
+/**
+ * As formas de a loja premiar numa frase (decisão dele, 19/11 e 08/12):
+ * - só troco: "20% de troco";
+ * - desconto no caixa + troco: "10% de desconto + 10% de troco";
+ * - e, nas duas, o troco FIXO por compra (D3): "10% de troco + R$ 5,00 fixos (compras de R$ 50,00 ou mais)".
+ * `null` quando a soma passa de 100% (o banco recusa igual: `regras_passam_de_100`) ou quando o fixo passa do mínimo
+ * (`troco_fixo_passa_do_minimo`).
+ */
+export function regraEmTexto(troco: number, desconto: number, fixo = 0, minimo = 0): string | null {
   if (troco + desconto > 100) return null
-  return desconto > 0
-    ? `${emPercentual(desconto)} de desconto + ${emPercentual(troco)} de troco`
-    : `${emPercentual(troco)} de troco`
+  if (fixo > 0 && minimo > 0 && fixo > minimo) return null
+  const base =
+    desconto > 0
+      ? `${emPercentual(desconto)} de desconto + ${emPercentual(troco)} de troco`
+      : `${emPercentual(troco)} de troco`
+  if (!(fixo > 0)) return base
+  return minimo > 0
+    ? `${base} + ${emReais(fixo)} fixos (compras de ${emReais(minimo)} ou mais)`
+    : `${base} + ${emReais(fixo)} fixos por compra`
 }
 
 export function nomeDaOrigem(o: Origem): string {

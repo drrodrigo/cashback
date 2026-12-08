@@ -436,6 +436,8 @@ export function criarDemonstracao(
         nome: loja.nome,
         cashback_percentual: loja.cashbackPercentual,
         desconto_no_caixa: m.lojas[loja.id].descontoNoCaixa,
+        troco_fixo: loja.trocoFixo ?? 0,
+        compra_minima_do_troco: loja.compraMinimaDoTroco ?? 0,
         credito: saldo(m.livro, contaCredito(loja.id)),
         recebido: saldo(m.livro, contaRecebido(loja.id)),
         saque_pedido: m.saques.filter((s) => s.loja_id === loja.id && s.situacao === 'pedido').reduce((t, s) => t + s.valor, 0),
@@ -624,15 +626,29 @@ export function criarDemonstracao(
         return id
       })
     },
-    async salvarRegrasDaLoja(lojaId, troco, descontoNoCaixa) {
+    async salvarRegrasDaLoja(lojaId, troco, descontoNoCaixa, trocoFixo, compraMinima) {
       exigirAdmin()
       mudar((m) => {
         if (!(troco > 0 && troco <= 100) || !(descontoNoCaixa >= 0 && descontoNoCaixa < 100)) throw erroDoBanco('percentual_invalido')
         if (troco + descontoNoCaixa > 100) throw erroDoBanco('regras_passam_de_100')
+        // D3 (0031): com os dois últimos valores muda as quatro regras; sem eles, o fixo fica como está (a porta de três).
+        const comFixo = trocoFixo !== undefined || compraMinima !== undefined
+        const fixo = Math.round((trocoFixo ?? 0) * 100) / 100
+        let minimo = Math.round((compraMinima ?? 0) * 100) / 100
+        if (comFixo) {
+          if (!(fixo >= 0 && fixo <= 1000)) throw erroDoBanco('troco_fixo_invalido')
+          if (!(minimo >= 0 && minimo <= 100000)) throw erroDoBanco('compra_minima_invalida')
+          if (fixo === 0) minimo = 0
+          if (minimo > 0 && fixo > minimo) throw erroDoBanco('troco_fixo_passa_do_minimo')
+        }
         const loja = m.livro.lojas.find((l) => l.id === lojaId)
         if (!loja || !m.lojas[lojaId]) throw erroDoBanco('loja_nao_encontrada')
         loja.cashbackPercentual = troco
         m.lojas[lojaId].descontoNoCaixa = descontoNoCaixa
+        if (comFixo) {
+          loja.trocoFixo = fixo
+          loja.compraMinimaDoTroco = minimo
+        }
       })
     },
     async lerLojasDoAdmin(): Promise<LojaAdmin[]> {
@@ -647,6 +663,8 @@ export function criarDemonstracao(
             origem: x.origem,
             cashback_percentual: l.cashbackPercentual,
             desconto_no_caixa: x.descontoNoCaixa,
+            troco_fixo: l.trocoFixo ?? 0,
+            compra_minima_do_troco: l.compraMinimaDoTroco ?? 0,
             ativa: x.ativa,
             cidade: x.cidade,
             uf: x.uf,

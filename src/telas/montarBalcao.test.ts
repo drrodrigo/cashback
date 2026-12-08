@@ -224,3 +224,58 @@ describe('D2: o estorno, no balcão montado de verdade', () => {
     balcao.desmontar()
   })
 })
+
+describe('D3: o troco fixo, no balcão montado de verdade', () => {
+  /** Como a cena da cobrança (Ana paga 70 depois de usar 30), mas a Padaria dá 10% + R$ 5 fixos para compras de R$ `minimo`. */
+  async function cenaComFixo(minimo: number) {
+    const a = armazemDeTeste()
+    const admin = criarDemonstracao('admin', a)
+    const cliente = criarDemonstracao('cliente', a)
+    const loja = criarDemonstracao('loja', a)
+    await cliente.entrarComo('ana@trocoprime.teste')
+    await cliente.ativar()
+    await loja.entrarComo('otica@trocoprime.teste')
+    const ana = (await loja.lerCarteirinha(CARTEIRINHAS_DE_TESTE.ana))!
+    await loja.darCashback(ana.cliente_id, 350, ana.validacao_id)
+    await cliente.transferir(35)
+    await loja.sair()
+    await admin.entrarComo('admin@trocoprime.teste')
+    const padaria = (await admin.lerLojasDoAdmin()).find((l) => l.nome.includes('Padaria'))!
+    await admin.salvarRegrasDaLoja(padaria.loja_id, padaria.cashback_percentual, padaria.desconto_no_caixa, 5, minimo)
+    await loja.entrarComo('padaria@trocoprime.teste')
+    await loja.pedirPagamento(ana.cliente_id, 100, 30)
+    await cliente.confirmarCobranca((await cliente.lerMinhasCobrancas())[0].id)
+    return { cliente, loja }
+  }
+  const botaoDar = (onde: HTMLElement) =>
+    [...onde.querySelectorAll('button')].find((b) => (b.textContent ?? '').startsWith('Dar R$'))
+
+  it('a compra paga (70) chega no mínimo (50): o botão da lista já diz 7 + 5 = R$ 12,00 e dá esse valor', async () => {
+    vi.useFakeTimers()
+    const { cliente, loja } = await cenaComFixo(50)
+    const onde = document.createElement('div')
+    const balcao = montarBalcao(onde, loja, { semCamera: true })
+    await balcao.recarregar()
+    expect(botaoDar(onde)!.textContent).toContain('Dar R$ 12,00')
+    const antes = (await loja.lerMinhaLoja())!.credito
+    botaoDar(onde)!.click()
+    await vi.advanceTimersByTimeAsync(10)
+    expect((await loja.lerMinhaLoja())!.credito).toBe(antes - 12)
+    expect((await cliente.lerCarteira())!.acumulado).toBe(12)
+    balcao.desmontar()
+  })
+
+  // 🔴 O mínimo vale sobre o que foi PAGO (70), não sobre o valor cheio da compra (100): com o mínimo em 80 o fixo não vem.
+  it('o mínimo conta sobre o valor PAGO: com mínimo de 80 o fixo não vem (70 pagos), só os 10%', async () => {
+    vi.useFakeTimers()
+    const { cliente, loja } = await cenaComFixo(80)
+    const onde = document.createElement('div')
+    const balcao = montarBalcao(onde, loja, { semCamera: true })
+    await balcao.recarregar()
+    expect(botaoDar(onde)!.textContent).toContain('Dar R$ 7,00')
+    botaoDar(onde)!.click()
+    await vi.advanceTimersByTimeAsync(10)
+    expect((await cliente.lerCarteira())!.acumulado).toBe(7)
+    balcao.desmontar()
+  })
+})

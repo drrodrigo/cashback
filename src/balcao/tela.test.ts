@@ -299,6 +299,37 @@ describe('as listas', () => {
   })
 })
 
+describe('D3: a loja que dá troco fixo por compra', () => {
+  const COM_FIXO = { ...LOJA, troco_fixo: 5, compra_minima_do_troco: 50 }
+
+  it('a prévia e o botão já somam o fixo, e a prévia diz quanto é do fixo', () => {
+    const t = montar({ loja: COM_FIXO, cliente: CLIENTE })
+    digitar(t, 'Valor da compra', '200')
+    expect(texto(t)).toContain('Ana do Clube ganha R$ 25,00 de troco nesta compra (inclui R$ 5,00 fixos da loja).')
+    expect(botoes(t).some((b) => b === 'Lançar R$ 25,00')).toBe(true)
+  })
+
+  it('compra abaixo do mínimo: só o percentual, sem a frase do fixo', () => {
+    const t = montar({ loja: COM_FIXO, cliente: CLIENTE })
+    digitar(t, 'Valor da compra', '40')
+    expect(texto(t)).toContain('Ana do Clube ganha R$ 4,00 de troco nesta compra.')
+    expect(texto(t)).not.toContain('fixos da loja')
+    expect(botoes(t).some((b) => b === 'Lançar R$ 4,00')).toBe(true)
+  })
+
+  it('o crédito da loja é conferido contra o total COM o fixo', () => {
+    const t = montar({ loja: { ...COM_FIXO, credito: 22 }, cliente: CLIENTE })
+    digitar(t, 'Valor da compra', '200') // 20 + 5 = 25 > 22
+    expect(texto(t)).toContain('Faltou crédito: a loja tem R$ 22,00 para dar')
+    expect(acharBotao(t, 'Lançar')!.disabled).toBe(true)
+  })
+
+  it('a regra da loja, na tela, fala do fixo', () => {
+    const t = montar({ loja: COM_FIXO, cliente: CLIENTE, modo: 'dar' })
+    expect(texto(t)).toContain('Mais R$ 5,00 de troco fixos em cada compra de R$ 50,00 ou mais.')
+  })
+})
+
 describe('a loja de desconto + troco (19/11)', () => {
   it('diz as duas coisas: o desconto no caixa e o troco', () => {
     const t = montar({ loja: { ...LOJA, desconto_no_caixa: 10 } })

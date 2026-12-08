@@ -26,6 +26,10 @@ export interface MinhaLoja {
   cashback_percentual: number
   /** O desconto que a loja dá direto no caixa, além do troco (0 = só troco). Decisão de 19/11, migration 0023. */
   desconto_no_caixa: number
+  /** D3 (0031): o troco fixo que a loja dá em cada compra, além do percentual (0 ou ausente = sem fixo). */
+  troco_fixo?: number
+  /** D3: a compra mínima para ganhar o fixo (0 ou ausente = sem mínimo). */
+  compra_minima_do_troco?: number
   /** O que a loja ainda pode DAR de cashback (o que ela depositou). */
   credito: number
   /** O que clientes já pagaram a ela em cash. */
@@ -146,9 +150,26 @@ export function emReais(valor: number): string {
  * sugestão. Esta função existe para o vendedor DIZER o valor antes de lançar --
  * *"você vai ganhar R$ 20"* --, e o arredondamento é o mesmo de lá (2 casas).
  */
-export function cashbackDaCompra(valorDaCompra: number, percentual: number): number {
-  if (!(valorDaCompra > 0) || !(percentual > 0)) return 0
-  return Math.round(valorDaCompra * percentual) / 100
+export function cashbackDaCompra(valorDaCompra: number, percentual: number, fixo = 0, minimo = 0): number {
+  return trocoDaCompra(valorDaCompra, percentual, fixo, minimo).total
+}
+
+/**
+ * A prévia por inteiro (D3, 0031): o que vem do percentual, o fixo da loja (só quando a compra chega no mínimo, e
+ * nunca além do que cabe na compra) e o total. A mesma conta do banco, `cash.dar_cashback`, e é ele que manda.
+ */
+export function trocoDaCompra(
+  valorDaCompra: number,
+  percentual: number,
+  fixo = 0,
+  minimo = 0,
+): { doPercentual: number; fixo: number; total: number } {
+  if (!(valorDaCompra > 0) || !(percentual > 0)) return { doPercentual: 0, fixo: 0, total: 0 }
+  const doPercentual = Math.round(valorDaCompra * percentual) / 100
+  const compra = Math.round(valorDaCompra * 100) / 100
+  const doFixo =
+    fixo > 0 && compra >= minimo ? Math.round(Math.max(Math.min(fixo, compra - doPercentual), 0) * 100) / 100 : 0
+  return { doPercentual, fixo: doFixo, total: Math.round((doPercentual + doFixo) * 100) / 100 }
 }
 
 /**
@@ -192,11 +213,21 @@ export function tetoDaCobranca(valorDaCompra: number, podeUsarAqui: number): num
  * A regra da loja numa frase (19/11): "só troco" ou "desconto no caixa + troco". Na voz dele: *"aqui você ganha 10% de
  * desconto e ainda ganha mais 10%"*.
  */
-export function regraDaLoja(loja: Pick<MinhaLoja, 'cashback_percentual' | 'desconto_no_caixa'>, moeda: string): string {
+export function regraDaLoja(
+  loja: Pick<MinhaLoja, 'cashback_percentual' | 'desconto_no_caixa' | 'troco_fixo' | 'compra_minima_do_troco'>,
+  moeda: string,
+): string {
   const d = Number(loja.desconto_no_caixa) || 0
-  return d > 0
-    ? `Dá ${d}% de desconto no caixa e ainda devolve ${loja.cashback_percentual}% em ${moeda}.`
-    : `Devolve ${loja.cashback_percentual}% em ${moeda} a cada compra.`
+  const base =
+    d > 0
+      ? `Dá ${d}% de desconto no caixa e ainda devolve ${loja.cashback_percentual}% em ${moeda}.`
+      : `Devolve ${loja.cashback_percentual}% em ${moeda} a cada compra.`
+  const fixo = Number(loja.troco_fixo) || 0
+  if (!(fixo > 0)) return base
+  const minimo = Number(loja.compra_minima_do_troco) || 0
+  return minimo > 0
+    ? `${base} Mais ${emReais(fixo)} de ${moeda} fixos em cada compra de ${emReais(minimo)} ou mais.`
+    : `${base} Mais ${emReais(fixo)} de ${moeda} fixos em cada compra.`
 }
 
 export function fraseDoAtendimento(cliente: Cliente, loja: MinhaLoja): string {

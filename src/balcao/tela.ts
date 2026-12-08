@@ -16,6 +16,7 @@ import { tituloComIcone } from '../lib/marcaNaTela'
 import { MARCA } from '../marca'
 import {
   cashbackDaCompra,
+  trocoDaCompra,
   dataCurta,
   emReais,
   fraseDoAtendimento,
@@ -381,11 +382,16 @@ function cartaoDoAtendimento(
 
     const recalcular = () => {
       const valor = lerValor(entrada.value)
-      const rende = valor === null ? 0 : cashbackDaCompra(valor, loja.cashback_percentual)
+      const troco =
+        valor === null
+          ? { doPercentual: 0, fixo: 0, total: 0 }
+          : trocoDaCompra(valor, loja.cashback_percentual, loja.troco_fixo, loja.compra_minima_do_troco)
+      const rende = troco.total
       previa.textContent =
         valor === null
           ? 'Digite o valor da compra.'
-          : `${cliente.nome} ganha ${emReais(rende)} de ${MARCA.moeda} nesta compra.`
+          : `${cliente.nome} ganha ${emReais(rende)} de ${MARCA.moeda} nesta compra` +
+            (troco.fixo > 0 ? ` (inclui ${emReais(troco.fixo)} fixos da loja).` : '.')
       lancar.textContent = valor === null ? `Lançar o ${MARCA.moeda}` : `Lançar ${emReais(rende)}`
       lancar.disabled = d.ocupado || valor === null || rende <= 0 || rende > loja.credito
       if (valor !== null && rende > loja.credito) {
@@ -473,7 +479,7 @@ function cartaoDasConfirmadas(
   )
   const lista = el('ul', { classe: 'ca-lista' })
   for (const c of confirmadas) {
-    const rende = cashbackDaCompra(c.valor_pago, loja.cashback_percentual)
+    const rende = cashbackDaCompra(c.valor_pago, loja.cashback_percentual, loja.troco_fixo, loja.compra_minima_do_troco)
     const faltaCredito = rende > loja.credito
     const dar = el('button', { classe: 'ca-botao', texto: `Dar ${emReais(rende)} de ${MARCA.moeda}` })
     dar.disabled = d.ocupado || rende <= 0 || faltaCredito

@@ -322,3 +322,87 @@ describe('D2 no /beta: a compra devolvida, a loja estorna o troco', () => {
     expect(await depois.estornarTroco(troco.lancamento_id, 'devolveu')).toMatchObject({ devolvido: 40, absorvido: 0 })
   })
 })
+
+describe('D3 no /beta: o troco fixo por compra ("10% + R$ 5")', () => {
+  async function otica(t = tres()) {
+    await t.admin.entrarComo('admin@trocoprime.teste')
+    const idDaOtica = (await t.admin.lerLojasDoAdmin()).find((l) => l.nome.includes('tica'))!.loja_id
+    return { ...t, idDaOtica }
+  }
+
+  it('a loja com fixo dá o percentual MAIS o fixo, e o cliente recebe o total', async () => {
+    const { cliente, loja, admin, idDaOtica } = await otica()
+    await admin.salvarRegrasDaLoja(idDaOtica, 10, 0, 5, 50)
+    await cliente.entrarComo('ana@trocoprime.teste')
+    await cliente.ativar()
+    await loja.entrarComo('otica@trocoprime.teste')
+    const minha = (await loja.lerMinhaLoja())!
+    expect(minha).toMatchObject({ cashback_percentual: 10, troco_fixo: 5, compra_minima_do_troco: 50 })
+    const credito = minha.credito
+    const ana = (await loja.lerCarteirinha(CARTEIRINHAS_DE_TESTE.ana))!
+    await loja.darCashback(ana.cliente_id, 200, ana.validacao_id)
+    expect((await cliente.lerCarteira())!.acumulado).toBe(25)
+    expect((await loja.lerMinhaLoja())!.credito).toBe(credito - 25)
+  })
+
+  it('abaixo do mínimo não leva o fixo', async () => {
+    const { cliente, loja, admin, idDaOtica } = await otica()
+    await admin.salvarRegrasDaLoja(idDaOtica, 10, 0, 5, 50)
+    await cliente.entrarComo('ana@trocoprime.teste')
+    await cliente.ativar()
+    await loja.entrarComo('otica@trocoprime.teste')
+    const ana = (await loja.lerCarteirinha(CARTEIRINHAS_DE_TESTE.ana))!
+    await loja.darCashback(ana.cliente_id, 40, ana.validacao_id)
+    expect((await cliente.lerCarteira())!.acumulado).toBe(4)
+  })
+
+  it('o estorno devolve o total (percentual + fixo) à loja', async () => {
+    const { cliente, loja, admin, idDaOtica } = await otica()
+    await admin.salvarRegrasDaLoja(idDaOtica, 10, 0, 5, 0)
+    await cliente.entrarComo('ana@trocoprime.teste')
+    await cliente.ativar()
+    await loja.entrarComo('otica@trocoprime.teste')
+    const ana = (await loja.lerCarteirinha(CARTEIRINHAS_DE_TESTE.ana))!
+    await loja.darCashback(ana.cliente_id, 200, ana.validacao_id)
+    const credito = (await loja.lerMinhaLoja())!.credito
+    const [troco] = await loja.lerTrocosEstornaveis()
+    expect(troco.valor).toBe(25)
+    expect(await loja.estornarTroco(troco.lancamento_id, 'devolveu')).toEqual({ devolvido: 25, absorvido: 0 })
+    expect((await loja.lerMinhaLoja())!.credito).toBe(credito + 25)
+  })
+
+  it('a porta de três valores (sem o fixo) não mexe no fixo que já estava', async () => {
+    const { admin, idDaOtica } = await otica()
+    await admin.salvarRegrasDaLoja(idDaOtica, 10, 0, 5, 50)
+    await admin.salvarRegrasDaLoja(idDaOtica, 12, 0)
+    const l = (await admin.lerLojasDoAdmin()).find((x) => x.loja_id === idDaOtica)!
+    expect(l).toMatchObject({ cashback_percentual: 12, troco_fixo: 5, compra_minima_do_troco: 50 })
+  })
+
+  it('fixo zero zera também o mínimo', async () => {
+    const { admin, idDaOtica } = await otica()
+    await admin.salvarRegrasDaLoja(idDaOtica, 10, 0, 5, 50)
+    await admin.salvarRegrasDaLoja(idDaOtica, 10, 0, 0, 80)
+    const l = (await admin.lerLojasDoAdmin()).find((x) => x.loja_id === idDaOtica)!
+    expect(l).toMatchObject({ troco_fixo: 0, compra_minima_do_troco: 0 })
+  })
+
+  it('recusas com os MESMOS códigos do banco: fixo fora da faixa, mínimo fora da faixa, fixo maior que o mínimo', async () => {
+    const { admin, idDaOtica } = await otica()
+    await expect(admin.salvarRegrasDaLoja(idDaOtica, 10, 0, 1001, 0)).rejects.toThrow('troco_fixo_invalido')
+    await expect(admin.salvarRegrasDaLoja(idDaOtica, 10, 0, -1, 0)).rejects.toThrow('troco_fixo_invalido')
+    await expect(admin.salvarRegrasDaLoja(idDaOtica, 10, 0, 5, 100001)).rejects.toThrow('compra_minima_invalida')
+    await expect(admin.salvarRegrasDaLoja(idDaOtica, 10, 0, 10, 5)).rejects.toThrow('troco_fixo_passa_do_minimo')
+    // Nada foi salvo pela metade.
+    const l = (await admin.lerLojasDoAdmin()).find((x) => x.loja_id === idDaOtica)!
+    expect(l).toMatchObject({ troco_fixo: 0, compra_minima_do_troco: 0 })
+  })
+
+  it('um mundo salvo antes da D3 (sem os campos do fixo) abre com fixo zero', async () => {
+    const t = tres()
+    await t.loja.entrarComo('otica@trocoprime.teste')
+    const m = (await t.loja.lerMinhaLoja())!
+    expect(m.troco_fixo).toBe(0)
+    expect(m.compra_minima_do_troco).toBe(0)
+  })
+})

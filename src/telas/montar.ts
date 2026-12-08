@@ -505,12 +505,12 @@ export function montarAdmin(onde: HTMLElement, repo: Repositorio): Montada {
         await recarregarDados()
         dados.recado = `${nome} está no ${MARCA.nome}: ${regraEmTexto(troco, descontoNoCaixa)}. Agora registre o depósito dela.`
       }),
-    salvarRegras: (lojaId, troco, descontoNoCaixa) =>
+    salvarRegras: (lojaId, troco, descontoNoCaixa, trocoFixo, compraMinima) =>
       tentar(async () => {
-        await repo.salvarRegrasDaLoja(lojaId, troco, descontoNoCaixa)
+        await repo.salvarRegrasDaLoja(lojaId, troco, descontoNoCaixa, trocoFixo, compraMinima)
         const nome = dados.lojas.find((l) => l.loja_id === lojaId)?.nome ?? 'A loja'
         await recarregarDados()
-        dados.recado = `${nome}: ${regraEmTexto(troco, descontoNoCaixa)}. O balcão dela já mostra a regra nova.`
+        dados.recado = `${nome}: ${regraEmTexto(troco, descontoNoCaixa, trocoFixo, compraMinima)}. O balcão dela já mostra a regra nova.`
       }),
     prepararDeposito: (lojaId, valor) => {
       const loja = dados.lojas.find((l) => l.loja_id === lojaId)

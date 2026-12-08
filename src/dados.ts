@@ -73,6 +73,10 @@ const FRASES: Record<string, string> = {
   troco_nao_encontrado: `Esse lançamento não é um ${MARCA.moeda} dado por esta loja.`,
   troco_ja_estornado: `Esse ${MARCA.moeda} já foi estornado. A lista foi atualizada.`,
   estorno_fora_do_prazo: `O prazo para estornar esse ${MARCA.moeda} já passou. Fale com a administração.`,
+  // D3 (0031): o troco fixo por compra.
+  troco_fixo_invalido: `O ${MARCA.moeda} fixo por compra vai de R$ 0 a R$ 1.000 (0 = sem fixo).`,
+  compra_minima_invalida: 'A compra mínima para ganhar o fixo vai de R$ 0 a R$ 100.000 (0 = sem mínimo).',
+  troco_fixo_passa_do_minimo: `O ${MARCA.moeda} fixo não pode passar da compra mínima: a loja daria mais do que a compra vale.`,
   so_admin: 'Esta conta não é de administrador.',
   empresa_do_qrunico_nao_encontrada: 'Essa empresa não está mais ativa no QR Único.',
   loja_do_catalogo_nao_encontrada: 'Essa loja não existe mais no Catálogo Online.',
@@ -382,13 +386,26 @@ export async function vincularLojista(origem: Achado['origem'], origemId: string
   return String(data)
 }
 
-/** As regras da loja (19/11): % de troco e % de desconto no caixa. */
-export async function salvarRegrasDaLoja(lojaId: string, troco: number, descontoNoCaixa: number): Promise<void> {
-  const { error } = await cliente().rpc('cash_admin_regras_da_loja', {
-    p_loja: lojaId,
-    p_troco: troco,
-    p_desconto_no_caixa: descontoNoCaixa,
-  })
+/**
+ * As regras da loja: % de troco e % de desconto no caixa (19/11) e, com os dois últimos, o troco fixo por compra e a
+ * compra mínima para ganhá-lo (D3, 0031). Sem eles, a porta antiga (três parâmetros) não mexe no fixo.
+ */
+export async function salvarRegrasDaLoja(
+  lojaId: string,
+  troco: number,
+  descontoNoCaixa: number,
+  trocoFixo?: number,
+  compraMinima?: number,
+): Promise<void> {
+  const base = { p_loja: lojaId, p_troco: troco, p_desconto_no_caixa: descontoNoCaixa }
+  const { error } =
+    trocoFixo === undefined && compraMinima === undefined
+      ? await cliente().rpc('cash_admin_regras_da_loja', base)
+      : await cliente().rpc('cash_admin_regras_da_loja_com_fixo', {
+          ...base,
+          p_troco_fixo: trocoFixo ?? 0,
+          p_compra_minima: compraMinima ?? 0,
+        })
   if (error) throw error
 }
 
