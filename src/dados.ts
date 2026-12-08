@@ -119,8 +119,8 @@ const FRASES: Record<string, string> = {
   pedido_de_loja_nao_encontrado: 'Esse pedido já foi aprovado ou recusado. A lista foi atualizada.',
   loja_do_clube_tem_outro_dono: 'Já existe uma loja com esse nome no Clube Prime, de outro dono. Confira com a loja antes de aprovar.',
   parceiro_ja_tem_loja: 'Essa loja do Clube Prime já está ligada a outra loja do Troco Prime.',
-  // A dica que o Clube manda quando quem aprova não é da administração DELE.
-  nao_e_admin: 'Para aprovar, entre com a conta de administrador do Clube Prime: é o Clube que cadastra a loja parceira.',
+  // A dica que o Clube manda quando quem aprova ou vincula não é da administração DELE.
+  nao_e_admin: 'Para aprovar ou vincular uma loja, entre com a conta de administrador do Clube Prime: é o Clube que cadastra a loja parceira.',
 }
 
 /**
@@ -373,15 +373,19 @@ export async function buscarLojistas(busca: string): Promise<Achado[]> {
   return (data as Achado[] | null) ?? []
 }
 
-/** Vincula a loja e devolve o id dela no Troco Prime. */
+/**
+ * Vincula a loja e devolve o id dela no Troco Prime.
+ *
+ * 🔴 É UMA PORTA SÓ (`cash_admin_vincular_loja`, 0033): ela liga a loja E a faz parceira ativa do Clube (é isso que deixa
+ * o balcão dela ler a carteirinha). Chamar direto `cash_admin_ligar_loja_do_catalogo` ou `cash_admin_vincular_qrunico`
+ * (como esta função fazia até 08/12) cria a loja SEM o parceiro, e o balcão dela dá `loja_sem_carteirinha`.
+ */
 export async function vincularLojista(origem: Achado['origem'], origemId: string, percentual: number): Promise<string> {
-  const { data, error } =
-    origem === 'qrunico'
-      ? await cliente().rpc('cash_admin_vincular_qrunico', { p_usuario: origemId, p_cashback_percentual: percentual })
-      : await cliente().rpc('cash_admin_ligar_loja_do_catalogo', {
-          p_catalogo_loja_id: origemId,
-          p_cashback_percentual: percentual,
-        })
+  const { data, error } = await cliente().rpc('cash_admin_vincular_loja', {
+    p_origem: origem,
+    p_origem_id: origemId,
+    p_cashback_percentual: percentual,
+  })
   if (error) throw error
   return String(data)
 }

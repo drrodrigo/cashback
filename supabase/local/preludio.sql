@@ -65,6 +65,9 @@ alter table public.lojas add column if not exists endereco_uf text;
 alter table public.lojas add column if not exists excluida_em timestamptz;
 alter table public.lojas add column if not exists loja_teste boolean not null default false;
 alter table public.lojas add column if not exists clube_desconto_percentual numeric;
+-- 08/12: o telefone da loja no Catálogo (1.646 das 1.756 lojas vivas têm `whatsapp_number`; `contato_whatsapp` é o reserva).
+alter table public.lojas add column if not exists whatsapp_number text;
+alter table public.lojas add column if not exists contato_whatsapp text;
 
 -- 19/11: o `auth.users` de verdade é do Supabase. O dublê tem só o que o balcão do QR Único confere: o e-mail e se
 -- ele foi CONFIRMADO (é essa confirmação que impede alguém de criar conta com o e-mail do lojista).
@@ -84,7 +87,8 @@ create table if not exists qrunico.users (
   email varchar not null,
   is_company boolean not null default false,
   active boolean not null default true,
-  is_removed boolean not null default false
+  is_removed boolean not null default false,
+  phone_number varchar
 );
 create table if not exists qrunico.qr_card (
   id uuid primary key default gen_random_uuid(),
