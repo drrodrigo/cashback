@@ -24,6 +24,8 @@ import {
   percentualSugerido,
   qualTelaDoAdmin,
   regraEmTexto,
+  lerFixo,
+  lerMinimoDoFixo,
   type Achado,
   type LojaAdmin,
   type Painel,
@@ -35,7 +37,8 @@ export interface AcoesDoAdmin {
   sair(): Promise<void>
   buscar(texto: string): Promise<void>
   vincular(origem: Achado['origem'], origemId: string, troco: number, descontoNoCaixa: number): Promise<void>
-  salvarRegras(lojaId: string, troco: number, descontoNoCaixa: number): Promise<void>
+  /** As regras da loja. O fixo e o mínimo (D3) só vêm da lista das lojas; no "vincular" não existem. */
+  salvarRegras(lojaId: string, troco: number, descontoNoCaixa: number, trocoFixo: number, compraMinima: number): Promise<void>
   prepararDeposito(lojaId: string, valor: number): void
   confirmarDeposito(): Promise<void>
   cancelarDeposito(): void
@@ -231,7 +234,9 @@ function camposDasRegras(
   desconto: number,
   rotuloDoBotao: (regra: string) => string,
   ocupado: boolean,
-  aoConfirmar: (troco: number, desconto: number) => void,
+  aoConfirmar: (troco: number, desconto: number, fixo: number, minimo: number) => void,
+  /** D3: com isto, a linha ganha os dois campos do troco fixo (só na lista das lojas, não no "vincular"). */
+  fixoAtual?: { fixo: number; minimo: number },
 ): HTMLElement {
   const pct = el('input')
   pct.type = 'text'
@@ -243,26 +248,62 @@ function camposDasRegras(
   desc.inputMode = 'decimal'
   desc.value = String(desconto).replace('.', ',')
   desc.setAttribute('aria-label', `Desconto no caixa de ${nome}`)
+  // D3 (0031): o troco fixo por compra e a compra mínima para ganhá-lo. Só quando a linha pede.
+  const fixoEntrada = el('input')
+  fixoEntrada.type = 'text'
+  fixoEntrada.inputMode = 'decimal'
+  fixoEntrada.value = fixoAtual && fixoAtual.fixo > 0 ? String(fixoAtual.fixo).replace('.', ',') : ''
+  fixoEntrada.placeholder = 'sem fixo'
+  fixoEntrada.setAttribute('aria-label', `Troco fixo por compra de ${nome}`)
+  const minEntrada = el('input')
+  minEntrada.type = 'text'
+  minEntrada.inputMode = 'decimal'
+  minEntrada.value = fixoAtual && fixoAtual.minimo > 0 ? String(fixoAtual.minimo).replace('.', ',') : ''
+  minEntrada.placeholder = 'sem mínimo'
+  minEntrada.setAttribute('aria-label', `Compra mínima para o fixo de ${nome}`)
   const botaoDaRegra = botao('')
+  const ler = () => ({
+    t: lerPercentual(pct.value),
+    dsc: lerDesconto(desc.value),
+    fixo: fixoAtual ? lerFixo(fixoEntrada.value) : 0,
+    minimo: fixoAtual ? lerMinimoDoFixo(minEntrada.value) : 0,
+  })
   const rotular = () => {
-    const t = lerPercentual(pct.value)
-    const dsc = lerDesconto(desc.value)
-    const regra = t === null || dsc === null ? null : regraEmTexto(t, dsc)
+    const { t, dsc, fixo, minimo } = ler()
+    const regra = t === null || dsc === null || fixo === null || minimo === null ? null : regraEmTexto(t, dsc, fixo, minimo)
     botaoDaRegra.disabled = ocupado || regra === null
     botaoDaRegra.textContent =
-      t === null ? 'Troco inválido' : dsc === null ? 'Desconto inválido' : regra === null ? 'Passa de 100%' : rotuloDoBotao(regra)
+      t === null
+        ? 'Troco inválido'
+        : dsc === null
+          ? 'Desconto inválido'
+          : fixo === null
+            ? 'Fixo inválido'
+            : minimo === null
+              ? 'Mínimo inválido'
+              : regra === null
+                ? t + dsc > 100
+                  ? 'Passa de 100%'
+                  : 'Fixo passa do mínimo'
+                : rotuloDoBotao(regra)
   }
   rotular()
-  pct.addEventListener('input', rotular)
-  desc.addEventListener('input', rotular)
+  for (const campoDaRegra of [pct, desc, fixoEntrada, minEntrada]) campoDaRegra.addEventListener('input', rotular)
   botaoDaRegra.addEventListener('click', () => {
-    const t = lerPercentual(pct.value)
-    const dsc = lerDesconto(desc.value)
-    if (t !== null && dsc !== null && regraEmTexto(t, dsc) !== null) aoConfirmar(t, dsc)
+    const { t, dsc, fixo, minimo } = ler()
+    if (t !== null && dsc !== null && fixo !== null && minimo !== null && regraEmTexto(t, dsc, fixo, minimo) !== null) {
+      aoConfirmar(t, dsc, fixo, minimo)
+    }
   })
   return el('div', { classe: 'ca-acao' }, [
     el('label', { classe: 'ca-campo' }, [el('span', { texto: '% de troco' }), pct]),
     el('label', { classe: 'ca-campo' }, [el('span', { texto: '% de desconto no caixa' }), desc]),
+    ...(fixoAtual
+      ? [
+          el('label', { classe: 'ca-campo' }, [el('span', { texto: 'Troco fixo por compra (R$)' }), fixoEntrada]),
+          el('label', { classe: 'ca-campo' }, [el('span', { texto: 'Compra mínima para o fixo (R$)' }), minEntrada]),
+        ]
+      : []),
     botaoDaRegra,
   ])
 }
@@ -356,7 +397,7 @@ function linhaDaLoja(l: LojaAdmin, acoes: AcoesDoAdmin, d: DadosDoAdmin): HTMLEl
   li.appendChild(
     el('span', {
       classe: 'ca-dica',
-      texto: ` ${nomeDaOrigem(l.origem)} · ${ondeFica(l.cidade, l.uf)} · ${regraEmTexto(Number(l.cashback_percentual), Number(l.desconto_no_caixa) || 0) ?? emPercentual(l.cashback_percentual)}${l.ativa ? '' : ' · desligada'}`,
+      texto: ` ${nomeDaOrigem(l.origem)} · ${ondeFica(l.cidade, l.uf)} · ${regraEmTexto(Number(l.cashback_percentual), Number(l.desconto_no_caixa) || 0, Number(l.troco_fixo) || 0, Number(l.compra_minima_do_troco) || 0) ?? emPercentual(l.cashback_percentual)}${l.ativa ? '' : ' · desligada'}`,
     }),
   )
   li.appendChild(
@@ -390,7 +431,8 @@ function linhaDaLoja(l: LojaAdmin, acoes: AcoesDoAdmin, d: DadosDoAdmin): HTMLEl
       Number(l.desconto_no_caixa) || 0,
       (regra) => `Salvar: ${regra}`,
       d.ocupado,
-      (troco, desconto) => void acoes.salvarRegras(l.loja_id, troco, desconto),
+      (troco, desconto, fixo, minimo) => void acoes.salvarRegras(l.loja_id, troco, desconto, fixo, minimo),
+      { fixo: Number(l.troco_fixo) || 0, minimo: Number(l.compra_minima_do_troco) || 0 },
     ),
   )
   return li

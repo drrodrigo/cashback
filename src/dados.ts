@@ -19,7 +19,7 @@
 
 import { createClient } from '@supabase/supabase-js'
 import type { Carteira, CobrancaDoCliente, Lancamento, LojaDaRede } from './carteira/estado'
-import type { Cliente, Cobranca, MinhaLoja } from './balcao/estado'
+import type { Cliente, Cobranca, CompraConfirmada, MinhaLoja, ResultadoDoEstorno, TrocoEstornavel } from './balcao/estado'
 import type { Achado, LojaAdmin, Painel, SaquePedido } from './admin/estado'
 import type { CarteirinhaDoClube, QrDaCarteirinha } from './carteirinha/estado'
 import type { Recarga, RecargaAdmin, RecargaCriada } from './recarga/estado'
@@ -64,6 +64,19 @@ const FRASES: Record<string, string> = {
   valor_invalido: 'Esse valor não serve.',
   cobranca_nao_encontrada: 'Essa cobrança já foi confirmada ou cancelada. A lista foi atualizada.',
   cash_passa_da_compra: 'O troco não pode passar do valor da compra.',
+  // D1 (0029): o troco é só sobre o que foi pago.
+  troco_da_cobranca_pendente: `Este cliente pagou parte da compra com ${MARCA.moeda}. Dê o ${MARCA.moeda} pelo botão da lista "Compras para dar o ${MARCA.moeda}": ele sai só sobre o que foi pago.`,
+  troco_ja_resolvido: `O ${MARCA.moeda} dessa compra já foi resolvido. A lista foi atualizada.`,
+  compra_toda_em_troco: `Essa compra foi paga toda em ${MARCA.moeda}, então não sobra valor pago para render ${MARCA.moeda}.`,
+  // D2 (0030): o estorno do troco quando a compra é devolvida.
+  motivo_invalido: 'Escreva o motivo do estorno, de 3 a 200 letras.',
+  troco_nao_encontrado: `Esse lançamento não é um ${MARCA.moeda} dado por esta loja.`,
+  troco_ja_estornado: `Esse ${MARCA.moeda} já foi estornado. A lista foi atualizada.`,
+  estorno_fora_do_prazo: `O prazo para estornar esse ${MARCA.moeda} já passou. Fale com a administração.`,
+  // D3 (0031): o troco fixo por compra.
+  troco_fixo_invalido: `O ${MARCA.moeda} fixo por compra vai de R$ 0 a R$ 1.000 (0 = sem fixo).`,
+  compra_minima_invalida: 'A compra mínima para ganhar o fixo vai de R$ 0 a R$ 100.000 (0 = sem mínimo).',
+  troco_fixo_passa_do_minimo: `O ${MARCA.moeda} fixo não pode passar da compra mínima: a loja daria mais do que a compra vale.`,
   so_admin: 'Esta conta não é de administrador.',
   empresa_do_qrunico_nao_encontrada: 'Essa empresa não está mais ativa no QR Único.',
   loja_do_catalogo_nao_encontrada: 'Essa loja não existe mais no Catálogo Online.',
@@ -275,6 +288,55 @@ export async function lerCobrancas(): Promise<Cobranca[]> {
   return (data as Cobranca[] | null) ?? []
 }
 
+/** As compras pagas com troco que o cliente já confirmou e esperam o troco novo (D1: sobre o valor pago). */
+export async function lerConfirmadas(): Promise<CompraConfirmada[]> {
+  const { data, error } = await cliente().rpc('cash_balcao_confirmadas')
+  if (error) throw error
+  return (data as CompraConfirmada[] | null) ?? []
+}
+
+/**
+ * Dá o troco da compra que o cliente confirmou. NÃO leva valor: o banco calcula o que foi pago (compra menos o
+ * troco usado) e é ele que manda. A chave de idempotência é a da própria cobrança.
+ */
+export async function darTrocoDaCobranca(cobrancaId: string, validacaoId: string | null = null): Promise<void> {
+  const { error } = await cliente().rpc('cash_balcao_dar_troco_da_cobranca', {
+    p_pagamento: cobrancaId,
+    p_restrito: false,
+    p_chave: `troco-da-cobranca:${cobrancaId}`,
+    p_validacao: validacaoId,
+  })
+  if (error) throw error
+}
+
+/** D2: os trocos que esta loja deu dentro do prazo do estorno, com o que já foi estornado. */
+export async function lerTrocosEstornaveis(): Promise<TrocoEstornavel[]> {
+  const { data, error } = await cliente().rpc('cash_balcao_trocos_estornaveis')
+  if (error) throw error
+  return (data as TrocoEstornavel[] | null) ?? []
+}
+
+/**
+ * D2: estorna o troco de uma compra devolvida. O banco tira do cliente o que ele ainda tem daquela compra (o resto a
+ * loja absorve) e devolve ao crédito da loja. A chave é a do próprio troco: o toque duplo não estorna duas vezes.
+ */
+export async function estornarTroco(lancamentoId: string, motivo: string): Promise<ResultadoDoEstorno> {
+  const { data, error } = await cliente().rpc('cash_balcao_estornar_troco', {
+    p_lancamento: lancamentoId,
+    p_motivo: motivo,
+    p_chave: `estorno:${lancamentoId}`,
+  })
+  if (error) throw error
+  const linha = (Array.isArray(data) ? data[0] : data) as ResultadoDoEstorno | null
+  return { devolvido: Number(linha?.devolvido ?? 0), absorvido: Number(linha?.absorvido ?? 0) }
+}
+
+/** A loja escolhe não dar troco naquela compra. */
+export async function dispensarTroco(cobrancaId: string): Promise<void> {
+  const { error } = await cliente().rpc('cash_balcao_dispensar_troco', { p_pagamento: cobrancaId })
+  if (error) throw error
+}
+
 export async function lerExtratoDaLoja(): Promise<Lancamento[]> {
   const { data, error } = await cliente().rpc('cash_balcao_extrato', { p_limite: 30 })
   if (error) throw error
@@ -324,13 +386,26 @@ export async function vincularLojista(origem: Achado['origem'], origemId: string
   return String(data)
 }
 
-/** As regras da loja (19/11): % de troco e % de desconto no caixa. */
-export async function salvarRegrasDaLoja(lojaId: string, troco: number, descontoNoCaixa: number): Promise<void> {
-  const { error } = await cliente().rpc('cash_admin_regras_da_loja', {
-    p_loja: lojaId,
-    p_troco: troco,
-    p_desconto_no_caixa: descontoNoCaixa,
-  })
+/**
+ * As regras da loja: % de troco e % de desconto no caixa (19/11) e, com os dois últimos, o troco fixo por compra e a
+ * compra mínima para ganhá-lo (D3, 0031). Sem eles, a porta antiga (três parâmetros) não mexe no fixo.
+ */
+export async function salvarRegrasDaLoja(
+  lojaId: string,
+  troco: number,
+  descontoNoCaixa: number,
+  trocoFixo?: number,
+  compraMinima?: number,
+): Promise<void> {
+  const base = { p_loja: lojaId, p_troco: troco, p_desconto_no_caixa: descontoNoCaixa }
+  const { error } =
+    trocoFixo === undefined && compraMinima === undefined
+      ? await cliente().rpc('cash_admin_regras_da_loja', base)
+      : await cliente().rpc('cash_admin_regras_da_loja_com_fixo', {
+          ...base,
+          p_troco_fixo: trocoFixo ?? 0,
+          p_compra_minima: compraMinima ?? 0,
+        })
   if (error) throw error
 }
 

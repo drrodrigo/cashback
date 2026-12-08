@@ -1,8 +1,9 @@
 # CLAUDE.md — Troco Prime
 
 > **O processo (07/12):** [`docs/2026-12-07-o-processo-do-troco-prime.md`](docs/2026-12-07-o-processo-do-troco-prime.md): a conta
-> corrente, o ciclo do troco passo a passo, o sistema de desconto, e o que ainda **não tem regra** (troco sobre compra paga com
-> troco, estorno, pontos fixos), cada um com a recomendação. Ele ainda não decidiu D1, D2 e D3.
+> corrente, o ciclo do troco passo a passo, o sistema de desconto, e o que **não tinha regra** (troco sobre compra paga com
+> troco, estorno, pontos fixos), cada um com a recomendação. Ele aprovou em 08/12 e **D1, D2 e D3 estão no ar desde 08/12**
+> (migrations `0029`, `0030`, `0031`, aplicadas com o "pode por no ar" dele e conferidas função por função).
 
 > **Começando aqui? Leia a passagem:**
 > [`docs/2026-12-04-passagem-troco-prime.md`](docs/2026-12-04-passagem-troco-prime.md) — onde o
@@ -87,12 +88,12 @@ arquivos na ordem e a produção não tinha a mesma ordem.
 
 ```bash
 npm install                 # na 1a vez precisa de --legacy-peer-deps (ver vitest.config.ts)
-npm test                    # 262 testes (o motor, as telas, o /app e o /beta, a carteirinha, a logo, a recarga, o cadastro, o site, as travas)
+npm test                    # 372 testes (o motor, as telas, o /app e o /beta, a carteirinha, a logo, a recarga, o cadastro, o site, as travas)
 npm run build               # com as VITE_*; sem elas o `assets/dados-*.js` sai com 2,8 kB
                             # em vez de 219 kB (olhe ESSE arquivo, não o index-*.js)
 npm run dev
 
-bash scripts/banco-de-mentira.sh --testes   # 160 passos num Postgres descartável, de graça
+bash scripts/banco-de-mentira.sh --testes   # 229 passos num Postgres descartável, de graça
 ```
 
 ## O banco é COMPARTILHADO, e isso tem regras
@@ -384,5 +385,23 @@ você vai me mostrando e eu vou testando e vou te falando o que mudar"*.
   `service_role`): as lojas ativas, com os elos (Catálogo = `reivindicado_por_loja_id`, QR Único, parceiro do Clube) e as
   duas regras. Pedido feito à conversa do Mapps em 22/11. **Falta:** a marca e o filtro do lado do Mapps, e então a porta
   "Mapa" no aplicativo, embutindo o Mapps com o filtro Troco Prime.
+- **As três regras do processo (08/12, `0029`, `0030`, `0031`): NO AR.** Ele aprovou as recomendações
+  de `docs/2026-12-07-o-processo-do-troco-prime.md` (seção 5, com o "Como ficou" de cada uma) e, em 08/12, mandou pôr no ar
+  ("pode por no ar"). Subiram como `cash_0029_troco_so_sobre_o_pago`, `cash_0030_estorno_do_troco` e
+  `cash_0031_pontos_fixos_por_compra`; as 97 funções bateram com o banco de mentira (md5) e o detalhe está em
+  `supabase/APLICADO-NA-PRODUCAO.md`.
+  - **D1 (`0029`): o troco é só sobre o pago.** O BANCO calcula o valor pago (compra − troco usado) a partir da cobrança
+    confirmada; enquanto ela espera troco, a porta do balcão que aceita valor digitado recusa
+    (`troco_da_cobranca_pendente`). O balcão mostra "Compras para dar o troco" e olha de novo a cada 4 s.
+  - **D2 (`0030`): o estorno.** `cash.estornar_troco` tira do cliente o que ele ainda tem DAQUELA loja (lotes mais novos
+    primeiro; "juntando" e depois "liberado"), devolve ao crédito da loja, a loja absorve o que já foi gasto; extrato tipo
+    `estorno` com o motivo. Decisões minhas: prazo de 30 dias (`cash.parametros.prazo_estorno_dias`), motivo obrigatório, só
+    o troco inteiro, o troco usado para pagar a compra devolvida não volta. Idempotência por chave **e por loja** (a chave
+    de uma loja não devolve o resultado de outra: defeito achado por falsificação).
+  - **D3 (`0031`): pontos fixos por compra** (`cash.lojas.troco_fixo`, `compra_minima_do_troco`). O fixo entra NO MESMO
+    lançamento (o estorno já o leva junto); o mínimo é "a partir de" e olha o valor PAGO; o total nunca passa do valor da
+    compra (defeito achado por falsificação). Porta nova `cash_admin_regras_da_loja_com_fixo` (a de três parâmetros não mexe
+    no fixo). **Fora, de propósito:** os contratos com o QR Bio (`cash_lojas_da_rede*`) e `cash.lojas_para_o_mapa()` não mudam,
+    então "Onde ganhar troco" e o Mapps ainda não mostram o "+X fixo" (mudar é avisar a conversa do QR Bio).
 - **Todo código de erro do banco tem frase** em `FRASES` (`src/dados.ts`): a trava `src/frasesDoBanco.test.ts` lê cada
   `raise exception` das migrations e reprova o código que chegaria cru na tela (falsificada).

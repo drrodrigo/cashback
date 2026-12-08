@@ -19,15 +19,21 @@
 import { MARCA } from '../marca'
 import {
   PROMOCIONAL,
+  cobrancasEsperandoTroco,
   confirmarPagamento,
+  confirmadas,
   contaAcumulo,
   contaCredito,
   contaDisponivel,
   contaRecebido,
   darCashback,
+  darTrocoDaCobranca,
   depositar,
   descerParaGastar,
+  dispensarTroco,
   estadoVazio,
+  estornarTroco,
+  estornos,
   invarianteFecha,
   pedirPagamento,
   podeUsarNaLoja,
@@ -36,6 +42,8 @@ import {
   sacar,
   somarDias,
   avancarPara,
+  trocosEstornaveis,
+  valorPagoDaCobranca,
   venceEmDisponivel,
   type Estado,
 } from '../nucleo/livro'
@@ -43,7 +51,7 @@ import type { Carteira, CobrancaDoCliente, Lancamento, LojaDaRede } from '../car
 import type { CarteirinhaDoClube, QrDaCarteirinha } from '../carteirinha/estado'
 import { RECARGA_MINIMA, type Recarga, type RecargaAdmin, type RecargaCriada } from '../recarga/estado'
 import { documentoValido, type MeuPedidoDeLoja, type PedidoDeLojaAdmin } from '../loja/estado'
-import type { Cliente, Cobranca, MinhaLoja } from '../balcao/estado'
+import type { Cliente, Cobranca, CompraConfirmada, MinhaLoja, ResultadoDoEstorno, TrocoEstornavel } from '../balcao/estado'
 import type { Achado, LojaAdmin, Origem, Painel, SaquePedido } from '../admin/estado'
 import type { Repositorio } from '../repositorio'
 
@@ -234,7 +242,11 @@ export function criarDemonstracao(
     if (bruto) {
       try {
         const m = JSON.parse(bruto) as Mundo
-        if (m?.versao === 1 && m.livro) return m
+        if (m?.versao === 1 && m.livro) {
+          confirmadas(m.livro) // o mundo salvo antes da D1 (08/12) não tem a lista das confirmadas: nasce vazia
+          estornos(m.livro) // e o salvo antes da D2 (08/12) não tem a lista dos estornos
+          return m
+        }
       } catch {
         /* estragado: recomeça */
       }
@@ -377,7 +389,8 @@ export function criarDemonstracao(
     },
     async lerExtrato() {
       const c = clienteDaConta()
-      return c ? lancamentosDe(ler(), `cliente:${c.id}:`) : []
+      // Sem os dois-pontos do fim, como o banco (`like 'cliente:<id>%'`): o estorno e o pagamento saem de `cliente:<id>`.
+      return c ? lancamentosDe(ler(), `cliente:${c.id}`) : []
     },
     async lerMinhasCobrancas(): Promise<CobrancaDoCliente[]> {
       const c = clienteDaConta()
@@ -423,6 +436,8 @@ export function criarDemonstracao(
         nome: loja.nome,
         cashback_percentual: loja.cashbackPercentual,
         desconto_no_caixa: m.lojas[loja.id].descontoNoCaixa,
+        troco_fixo: loja.trocoFixo ?? 0,
+        compra_minima_do_troco: loja.compraMinimaDoTroco ?? 0,
         credito: saldo(m.livro, contaCredito(loja.id)),
         recebido: saldo(m.livro, contaRecebido(loja.id)),
         saque_pedido: m.saques.filter((s) => s.loja_id === loja.id && s.situacao === 'pedido').reduce((t, s) => t + s.valor, 0),
@@ -449,7 +464,62 @@ export function criarDemonstracao(
       mudar((m) => {
         const loja = lojaDaConta(m)
         if (!loja) throw erroDoBanco('nao_e_lojista')
+        // D1 (0029): com a compra paga com troco esperando o troco, o valor digitado é recusado, como no banco.
+        if (cobrancasEsperandoTroco(m.livro, loja.id, clienteId).length > 0) throw erroDoBanco('troco_da_cobranca_pendente')
         darCashback(m.livro, loja.id, clienteId, valorDaCompra, { presencial: true, chave: chave('troco') })
+      })
+    },
+    async lerConfirmadas(): Promise<CompraConfirmada[]> {
+      const m = ler()
+      const loja = lojaDaConta(m)
+      if (!loja) return []
+      return cobrancasEsperandoTroco(m.livro, loja.id).map((p) => ({
+        id: p.id,
+        cliente_id: p.clienteId,
+        cliente_nome: m.livro.clientes.find((x) => x.id === p.clienteId)?.nome ?? 'Cliente',
+        valor_compra: p.valorCompra,
+        valor_em_cash: p.valorEmCash,
+        valor_pago: valorPagoDaCobranca(p.valorCompra, p.valorEmCash),
+        confirmado_em: new Date().toISOString(),
+      }))
+    },
+    async darTrocoDaCobranca(cobrancaId) {
+      mudar((m) => {
+        const loja = lojaDaConta(m)
+        if (!loja) throw erroDoBanco('nao_e_lojista')
+        darTrocoDaCobranca(m.livro, loja.id, cobrancaId)
+      })
+    },
+    async dispensarTroco(cobrancaId) {
+      mudar((m) => {
+        const loja = lojaDaConta(m)
+        if (!loja) throw erroDoBanco('nao_e_lojista')
+        dispensarTroco(m.livro, loja.id, cobrancaId)
+      })
+    },
+    async lerTrocosEstornaveis(): Promise<TrocoEstornavel[]> {
+      const m = ler()
+      const loja = lojaDaConta(m)
+      if (!loja) return []
+      return trocosEstornaveis(m.livro, loja.id).map((t) => ({
+        lancamento_id: t.lancamento.id,
+        em: t.lancamento.em,
+        cliente_nome: m.livro.clientes.find((x) => x.id === t.clienteId)?.nome ?? 'Cliente',
+        valor: t.lancamento.valor,
+        valor_compra: t.lancamento.valorCompra ?? null,
+        pode_estornar: t.podeEstornar,
+        estornado_em: t.estorno?.em ?? null,
+        valor_devolvido: t.estorno?.valorDevolvido ?? null,
+        valor_absorvido: t.estorno?.valorAbsorvido ?? null,
+        motivo: t.estorno?.motivo ?? null,
+      }))
+    },
+    async estornarTroco(lancamentoId, motivo): Promise<ResultadoDoEstorno> {
+      return mudar((m) => {
+        const loja = lojaDaConta(m)
+        if (!loja) throw erroDoBanco('nao_e_lojista')
+        const r = estornarTroco(m.livro, loja.id, lancamentoId, motivo, { chave: `estorno:${lancamentoId}` })
+        return { devolvido: r.devolvido, absorvido: r.absorvido }
       })
     },
     async pedirPagamento(clienteId, valorDaCompra, valorEmCash) {
@@ -556,15 +626,29 @@ export function criarDemonstracao(
         return id
       })
     },
-    async salvarRegrasDaLoja(lojaId, troco, descontoNoCaixa) {
+    async salvarRegrasDaLoja(lojaId, troco, descontoNoCaixa, trocoFixo, compraMinima) {
       exigirAdmin()
       mudar((m) => {
         if (!(troco > 0 && troco <= 100) || !(descontoNoCaixa >= 0 && descontoNoCaixa < 100)) throw erroDoBanco('percentual_invalido')
         if (troco + descontoNoCaixa > 100) throw erroDoBanco('regras_passam_de_100')
+        // D3 (0031): com os dois últimos valores muda as quatro regras; sem eles, o fixo fica como está (a porta de três).
+        const comFixo = trocoFixo !== undefined || compraMinima !== undefined
+        const fixo = Math.round((trocoFixo ?? 0) * 100) / 100
+        let minimo = Math.round((compraMinima ?? 0) * 100) / 100
+        if (comFixo) {
+          if (!(fixo >= 0 && fixo <= 1000)) throw erroDoBanco('troco_fixo_invalido')
+          if (!(minimo >= 0 && minimo <= 100000)) throw erroDoBanco('compra_minima_invalida')
+          if (fixo === 0) minimo = 0
+          if (minimo > 0 && fixo > minimo) throw erroDoBanco('troco_fixo_passa_do_minimo')
+        }
         const loja = m.livro.lojas.find((l) => l.id === lojaId)
         if (!loja || !m.lojas[lojaId]) throw erroDoBanco('loja_nao_encontrada')
         loja.cashbackPercentual = troco
         m.lojas[lojaId].descontoNoCaixa = descontoNoCaixa
+        if (comFixo) {
+          loja.trocoFixo = fixo
+          loja.compraMinimaDoTroco = minimo
+        }
       })
     },
     async lerLojasDoAdmin(): Promise<LojaAdmin[]> {
@@ -579,6 +663,8 @@ export function criarDemonstracao(
             origem: x.origem,
             cashback_percentual: l.cashbackPercentual,
             desconto_no_caixa: x.descontoNoCaixa,
+            troco_fixo: l.trocoFixo ?? 0,
+            compra_minima_do_troco: l.compraMinimaDoTroco ?? 0,
             ativa: x.ativa,
             cidade: x.cidade,
             uf: x.uf,

@@ -253,6 +253,63 @@ describe('as regras de uma loja já vinculada', () => {
     digitar(pct, '20')
     digitar(desc, '0')
     t.botao('Salvar: 20% de troco')!.click()
-    expect(t.a.salvarRegras).toHaveBeenCalledWith('l-acai', 20, 0)
+    // Sem fixo e sem mínimo (campos vazios): os dois últimos valores vão em zero.
+    expect(t.a.salvarRegras).toHaveBeenCalledWith('l-acai', 20, 0, 0, 0)
+  })
+})
+
+describe('D3: o troco fixo por compra, nas regras da loja', () => {
+  const campo = (t: ReturnType<typeof montar>, rotulo: string) =>
+    t.onde.querySelector(`input[aria-label="${rotulo}"]`) as HTMLInputElement
+
+  it('a lista diz o fixo e o mínimo da loja, e os dois campos vêm preenchidos', () => {
+    const t = montar(dados({ lojas: [{ ...LOJA, cashback_percentual: 10, desconto_no_caixa: 0, troco_fixo: 5, compra_minima_do_troco: 50 }] }))
+    // A linha da loja (a dica, fora do botão "Salvar") diz a regra inteira.
+    const dicas = [...t.onde.querySelectorAll('.ca-dica')].map((d) => d.textContent ?? '')
+    expect(dicas.some((d) => d.includes('10% de troco + R$ 5,00 fixos (compras de R$ 50,00 ou mais)'))).toBe(true)
+    expect(campo(t, 'Troco fixo por compra de Açaí da Praça').value).toBe('5')
+    expect(campo(t, 'Compra mínima para o fixo de Açaí da Praça').value).toBe('50')
+  })
+
+  it('salva as quatro regras de uma vez, e o botão diz a regra inteira', () => {
+    const t = montar(dados({ lojas: [{ ...LOJA, cashback_percentual: 10, desconto_no_caixa: 0 }] }))
+    digitar(campo(t, 'Troco fixo por compra de Açaí da Praça'), '5')
+    digitar(campo(t, 'Compra mínima para o fixo de Açaí da Praça'), '50')
+    t.botao('Salvar: 10% de troco + R$ 5,00 fixos (compras de R$ 50,00 ou mais)')!.click()
+    expect(t.a.salvarRegras).toHaveBeenCalledWith('l-acai', 10, 0, 5, 50)
+  })
+
+  it('sem mínimo, o botão diz "por compra" e o mínimo vai em zero', () => {
+    const t = montar(dados({ lojas: [{ ...LOJA, cashback_percentual: 10, desconto_no_caixa: 0 }] }))
+    digitar(campo(t, 'Troco fixo por compra de Açaí da Praça'), '2,50')
+    t.botao('Salvar: 10% de troco + R$ 2,50 fixos por compra')!.click()
+    expect(t.a.salvarRegras).toHaveBeenCalledWith('l-acai', 10, 0, 2.5, 0)
+  })
+
+  it('fixo maior que o mínimo, fixo fora da faixa e texto que não é número desligam o botão, com o motivo', () => {
+    const t = montar(dados({ lojas: [{ ...LOJA, cashback_percentual: 10, desconto_no_caixa: 0 }] }))
+    const fixo = campo(t, 'Troco fixo por compra de Açaí da Praça')
+    const minimo = campo(t, 'Compra mínima para o fixo de Açaí da Praça')
+    digitar(fixo, '10')
+    digitar(minimo, '5')
+    expect(t.botao('Fixo passa do mínimo')!.disabled).toBe(true)
+    digitar(minimo, '')
+    digitar(fixo, '1001')
+    expect(t.botao('Fixo inválido')!.disabled).toBe(true)
+    digitar(fixo, 'cinco')
+    expect(t.botao('Fixo inválido')!.disabled).toBe(true)
+    digitar(fixo, '5')
+    digitar(minimo, 'muito')
+    expect(t.botao('Mínimo inválido')!.disabled).toBe(true)
+    digitar(minimo, '100001') // o banco recusa acima de R$ 100.000
+    expect(t.botao('Mínimo inválido')!.disabled).toBe(true)
+    digitar(minimo, '100000')
+    expect(t.botao(/^Salvar:/)!.disabled).toBe(false)
+    expect(t.a.salvarRegras).not.toHaveBeenCalled()
+  })
+
+  it('o "vincular" (loja nova) NÃO tem os campos do fixo: eles só existem na lista das lojas', () => {
+    const t = montar(dados({ achados: [OTICA] }))
+    expect(t.onde.querySelector('input[aria-label^="Troco fixo por compra"]')).toBeNull()
   })
 })

@@ -11,7 +11,7 @@
 // ---------------------------------------------------------------------------
 
 import type { Carteira, CobrancaDoCliente, Lancamento, LojaDaRede } from './carteira/estado'
-import type { Cliente, Cobranca, MinhaLoja } from './balcao/estado'
+import type { Cliente, Cobranca, CompraConfirmada, MinhaLoja, ResultadoDoEstorno, TrocoEstornavel } from './balcao/estado'
 import type { Achado, LojaAdmin, Painel, SaquePedido } from './admin/estado'
 import type { CarteirinhaDoClube, QrDaCarteirinha } from './carteirinha/estado'
 import type { Recarga, RecargaAdmin, RecargaCriada } from './recarga/estado'
@@ -48,6 +48,16 @@ export interface Repositorio {
   darCashback(clienteId: string, valorDaCompra: number, validacaoId: string | null): Promise<void>
   pedirPagamento(clienteId: string, valorDaCompra: number, valorEmCash: number): Promise<void>
   lerCobrancas(): Promise<Cobranca[]>
+  /** D1: as compras pagas com troco que o cliente já confirmou e esperam o troco novo (sobre o valor pago). */
+  lerConfirmadas(): Promise<CompraConfirmada[]>
+  /** D1: dá o troco da compra confirmada. Não leva valor: quem calcula o que foi pago é o banco. */
+  darTrocoDaCobranca(cobrancaId: string, validacaoId?: string | null): Promise<void>
+  /** D1: a loja escolhe não dar troco naquela compra. */
+  dispensarTroco(cobrancaId: string): Promise<void>
+  /** D2: os trocos que a loja deu dentro do prazo do estorno (30 dias), com o que já foi estornado. */
+  lerTrocosEstornaveis(): Promise<TrocoEstornavel[]>
+  /** D2: estorna o troco de uma compra devolvida. Devolve quanto voltou ao crédito da loja e quanto ela absorveu. */
+  estornarTroco(lancamentoId: string, motivo: string): Promise<ResultadoDoEstorno>
   lerExtratoDaLoja(): Promise<Lancamento[]>
   pedirSaque(valor: number): Promise<void>
   /** A recarga por Pix (19/11): abre o Pix do valor pedido (mínimo R$ 100). */
@@ -62,7 +72,17 @@ export interface Repositorio {
   lerPainel(): Promise<Painel | null>
   buscarLojistas(busca: string): Promise<Achado[]>
   vincularLojista(origem: Achado['origem'], origemId: string, percentual: number): Promise<string>
-  salvarRegrasDaLoja(lojaId: string, troco: number, descontoNoCaixa: number): Promise<void>
+  /**
+   * As regras da loja. Com `trocoFixo` e `compraMinima` (D3, 0031) muda as quatro; sem eles, só as duas porcentagens e o
+   * fixo que a loja já tem fica como está (é o que o "vincular" faz).
+   */
+  salvarRegrasDaLoja(
+    lojaId: string,
+    troco: number,
+    descontoNoCaixa: number,
+    trocoFixo?: number,
+    compraMinima?: number,
+  ): Promise<void>
   lerLojasDoAdmin(): Promise<LojaAdmin[]>
   registrarDeposito(lojaId: string, valor: number, chave: string): Promise<void>
   lerSaquesPedidos(): Promise<SaquePedido[]>
@@ -100,6 +120,11 @@ export const repositorioDoBanco: Repositorio = {
   darCashback: banco.darCashback,
   pedirPagamento: banco.pedirPagamento,
   lerCobrancas: banco.lerCobrancas,
+  lerConfirmadas: banco.lerConfirmadas,
+  darTrocoDaCobranca: banco.darTrocoDaCobranca,
+  dispensarTroco: banco.dispensarTroco,
+  lerTrocosEstornaveis: banco.lerTrocosEstornaveis,
+  estornarTroco: banco.estornarTroco,
   lerExtratoDaLoja: banco.lerExtratoDaLoja,
   pedirSaque: banco.pedirSaque,
   eSoAdmin: banco.eSoAdmin,

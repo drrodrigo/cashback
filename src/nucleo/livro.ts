@@ -36,6 +36,8 @@ export interface Config {
   taxaSaquePercentual: number
   /** Compra presencial ganha mais cashback que compra pela internet. */
   multiplicadorPresencial: number
+  /** D2 (0030): até quantos dias depois do troco a loja pode estornar. Mundo salvo antes de 08/12 não tem: vale 30. */
+  prazoEstornoDias: number
 }
 
 export const CONFIG_PADRAO: Config = {
@@ -46,6 +48,8 @@ export const CONFIG_PADRAO: Config = {
   taxaSaquePercentual: 5,
   // 19/11: 1, sem o dobro (decisão dele: o troco é o percentual da loja). O banco tem o mesmo (`0023`).
   multiplicadorPresencial: 1,
+  // 08/12 (D2): 30 dias. O banco tem o mesmo (`cash.parametros.prazo_estorno_dias`, 0030).
+  prazoEstornoDias: 30,
 }
 
 export interface Loja {
@@ -53,6 +57,10 @@ export interface Loja {
   nome: string
   /** Quanto por cento da compra ela devolve em cash. */
   cashbackPercentual: number
+  /** D3 (0031): o troco FIXO que ela dá em cada compra, além do percentual (0 ou ausente = sem fixo). */
+  trocoFixo?: number
+  /** D3: a compra mínima (o valor que serve de base ao troco) para ganhar o fixo (0 ou ausente = sem mínimo). */
+  compraMinimaDoTroco?: number
 }
 
 export interface Cliente {
@@ -86,6 +94,7 @@ export type TipoLancamento =
   | 'taxa'
   | 'reciclagem'
   | 'vencimento'
+  | 'estorno'
 
 export interface Lancamento {
   id: string
@@ -109,6 +118,27 @@ export interface Pagamento {
   valorCompra: number
   valorEmCash: number
   criadoEm: string
+  /** O dia em que o cliente confirmou (só nas confirmadas). */
+  confirmadoEm?: string
+  /** O dia em que o troco da compra foi resolvido: dado ou dispensado (só nas confirmadas). */
+  trocoResolvidoEm?: string
+  /** O lançamento do troco que saiu desta compra (`undefined` se a loja dispensou). */
+  trocoLancamentoId?: string
+}
+
+/** D2: o registro de um estorno (o banco guarda em `cash.estornos`). Um troco só se estorna uma vez. */
+export interface Estorno {
+  /** O lançamento do troco que foi estornado. */
+  lancamentoId: string
+  lojaId: string
+  clienteId: string
+  valorTroco: number
+  valorDevolvido: number
+  valorAbsorvido: number
+  motivo: string
+  /** O lançamento "estorno" que moveu o valor. Vazio quando o cliente já tinha gastado tudo (não há o que mover). */
+  estornoLancamentoId?: string
+  em: string
 }
 
 export interface Estado {
@@ -120,6 +150,14 @@ export interface Estado {
   lotes: Lote[]
   lancamentos: Lancamento[]
   pagamentosPendentes: Pagamento[]
+  /**
+   * As cobranças que o cliente já confirmou. O banco não as apaga, carimba (0013); o motor guarda a lista à parte,
+   * e é nela que a D1 (o troco é só sobre o que foi pago) e a D2 (o estorno) acham a compra. Mundo salvo antes de
+   * 08/12 não tem o campo: `confirmadas()` o cria vazio.
+   */
+  pagamentosConfirmados: Pagamento[]
+  /** D2: os estornos já feitos. Mundo salvo antes de 08/12 não tem o campo: `estornos()` o cria vazio. */
+  estornos: Estorno[]
   /** Dinheiro de verdade parado: tudo que os lojistas depositaram, menos tudo que sacaram. */
   custodia: number
   proximoId: number
@@ -333,6 +371,17 @@ export function depositar(estado: Estado, lojaId: string, valor: number, chave?:
   return lancamento
 }
 
+/**
+ * D3 (0031): o troco FIXO que a loja dá nesta compra, além do percentual. Só quando a compra (a base do troco: com a
+ * D1, o valor PAGO) chega no mínimo da loja, e nunca passa do que ainda cabe na compra (o lançamento não vale mais que
+ * a compra). O banco (`cash.dar_cashback`, 0031) faz a mesma conta.
+ */
+export function trocoFixoDaCompra(loja: Loja, valorCompra: number, doPercentual: number): number {
+  const fixo = loja.trocoFixo ?? 0
+  if (!(fixo > 0) || arredondar(valorCompra) < (loja.compraMinimaDoTroco ?? 0)) return 0
+  return arredondar(Math.max(Math.min(fixo, arredondar(valorCompra) - doPercentual), 0))
+}
+
 export interface OpcoesCashback {
   /** Compra no balcão ganha o multiplicador; pela internet, não. */
   presencial?: boolean
@@ -360,7 +409,9 @@ export function darCashback(
   if (valorCompra <= 0) throw new ErroDeRegra('Valor da compra precisa ser maior que zero.')
 
   const multiplicador = opcoes.presencial ? estado.config.multiplicadorPresencial : 1
-  const valor = arredondar((valorCompra * loja.cashbackPercentual) / 100 * multiplicador)
+  const doPercentual = arredondar((valorCompra * loja.cashbackPercentual) / 100 * multiplicador)
+  const fixo = trocoFixoDaCompra(loja, valorCompra, doPercentual)
+  const valor = arredondar(doPercentual + fixo)
   if (valor <= 0) throw new ErroDeRegra(`O ${MARCA.moeda} calculado ficou em zero.`)
 
   const destino = opcoes.restrito ? contaRestrita(clienteId, lojaId) : contaAcumulo(clienteId)
@@ -378,7 +429,7 @@ export function darCashback(
     para: destino,
     valor,
     valorCompra,
-    descricao: `${loja.nome}: compra de ${rs(valorCompra)}${opcoes.presencial ? ' na loja' : ' pela internet'} rendeu ${tr(valor)}${opcoes.restrito ? ' só para usar aqui' : ''}`,
+    descricao: `${loja.nome}: compra de ${rs(valorCompra)}${opcoes.presencial ? ' na loja' : ' pela internet'} rendeu ${tr(valor)}${fixo > 0 ? ` (${fixo.toFixed(2).replace('.', ',')} fixos da loja)` : ''}${opcoes.restrito ? ' só para usar aqui' : ''}`,
   })
   conferirInvariante(estado)
   return lancamento
@@ -483,6 +534,8 @@ export function confirmarPagamento(estado: Estado, pagamentoId: string, chave?: 
   }
 
   estado.pagamentosPendentes = estado.pagamentosPendentes.filter((p) => p.id !== pagamentoId)
+  // O banco carimba a cobrança e a guarda (0013): aqui ela vai para a lista das confirmadas.
+  confirmadas(estado).push({ ...pagamento, confirmadoEm: estado.hoje })
 
   const emDinheiro = arredondar(valorCompra - valorEmCash)
   const lancamento = registrar(estado, {
@@ -496,6 +549,253 @@ export function confirmarPagamento(estado: Estado, pagamentoId: string, chave?: 
   })
   conferirInvariante(estado)
   return lancamento
+}
+
+// --- D1: o troco é só sobre o que foi PAGO ------------------------------------------------------
+//
+// Compra de 100 com 30 de troco: o troco novo sai sobre 70. Quem gasta troco não ganha troco em cima do troco.
+// O banco (`cash.dar_troco_da_cobranca`, 0029) calcula o valor pago a partir da cobrança confirmada e recusa o
+// número digitado enquanto o troco da compra espera: o motor faz o mesmo, com os mesmos casos.
+
+/** A lista das cobranças confirmadas (cria vazia no mundo salvo antes dela). */
+export function confirmadas(estado: Estado): Pagamento[] {
+  if (!Array.isArray(estado.pagamentosConfirmados)) estado.pagamentosConfirmados = []
+  return estado.pagamentosConfirmados
+}
+
+/** O que foi pago em dinheiro, Pix ou cartão: a compra menos o troco usado (nunca negativo). */
+export function valorPagoDaCobranca(valorCompra: number, valorEmCash: number): number {
+  return Math.max(arredondar(valorCompra - valorEmCash), 0)
+}
+
+/**
+ * As cobranças desta loja que esperam o troco: confirmadas, ainda sem decisão e com valor pago. No banco a espera
+ * dura 12 horas; a demonstração só conta dias, então aqui vale o dia da confirmação.
+ */
+export function cobrancasEsperandoTroco(estado: Estado, lojaId: string, clienteId?: string): Pagamento[] {
+  return confirmadas(estado).filter(
+    (p) =>
+      p.lojaId === lojaId &&
+      (clienteId === undefined || p.clienteId === clienteId) &&
+      p.trocoResolvidoEm === undefined &&
+      p.confirmadoEm === estado.hoje &&
+      valorPagoDaCobranca(p.valorCompra, p.valorEmCash) > 0,
+  )
+}
+
+export interface OpcoesTrocoDaCobranca {
+  /** Parte do troco pode valer só naquela loja. */
+  restrito?: boolean
+  chave?: string
+}
+
+/** Dá o troco da compra confirmada: sobre o valor pago, uma vez só (repetir devolve o mesmo lançamento). */
+export function darTrocoDaCobranca(
+  estado: Estado,
+  lojaId: string,
+  pagamentoId: string,
+  opcoes: OpcoesTrocoDaCobranca = {},
+): Lancamento {
+  const cobranca = confirmadas(estado).find((p) => p.id === pagamentoId && p.lojaId === lojaId)
+  if (!cobranca) throw new ErroDeRegra('Cobrança não encontrada (ou ainda não confirmada).')
+
+  if (cobranca.trocoResolvidoEm !== undefined) {
+    const feito = cobranca.trocoLancamentoId
+      ? estado.lancamentos.find((l) => l.id === cobranca.trocoLancamentoId)
+      : undefined
+    if (feito) return feito
+    throw new ErroDeRegra('A loja já decidiu não dar troco nesta compra.')
+  }
+
+  const pago = valorPagoDaCobranca(cobranca.valorCompra, cobranca.valorEmCash)
+  if (pago <= 0) throw new ErroDeRegra('A compra foi paga toda em troco: não há valor pago para dar troco.')
+
+  const lancamento = darCashback(estado, lojaId, cobranca.clienteId, pago, {
+    presencial: true,
+    restrito: opcoes.restrito,
+    chave: opcoes.chave ?? `troco-da-cobranca:${pagamentoId}`,
+  })
+  cobranca.trocoResolvidoEm = estado.hoje
+  cobranca.trocoLancamentoId = lancamento.id
+  return lancamento
+}
+
+/** A loja escolhe não dar troco naquela compra: fecha a pendência sem mexer em dinheiro. */
+export function dispensarTroco(estado: Estado, lojaId: string, pagamentoId: string): void {
+  const cobranca = confirmadas(estado).find((p) => p.id === pagamentoId && p.lojaId === lojaId)
+  if (!cobranca) throw new ErroDeRegra('Cobrança não encontrada (ou ainda não confirmada).')
+  if (cobranca.trocoResolvidoEm !== undefined) throw new ErroDeRegra('O troco desta compra já foi resolvido.')
+  cobranca.trocoResolvidoEm = estado.hoje
+}
+
+// --- D2: o estorno (o cliente devolve a compra) ---------------------------------------------------------------
+//
+// A loja pede o estorno do troco que lançou; o motor tira do cliente O QUE ELE AINDA TEM daquela compra (primeiro do
+// "juntando", depois do "liberado") e devolve ao crédito da loja. O que ele já gastou, a loja ABSORVE: não se cobra o
+// cliente nem se deixa o saldo negativo. O lote não guarda de qual compra veio (só quem emitiu e quando vence), então
+// o estorno tira, do que o cliente ainda tem DAQUELA LOJA, até o valor daquele troco, dos lotes mais novos para os
+// mais velhos. O banco (`cash.estornar_troco`, 0030) faz a mesma conta com os mesmos casos.
+
+/** A lista dos estornos (cria vazia no mundo salvo antes dela). */
+export function estornos(estado: Estado): Estorno[] {
+  if (!Array.isArray(estado.estornos)) estado.estornos = []
+  return estado.estornos
+}
+
+/** O prazo do estorno em dias (30 quando o mundo salvo não tem o campo). */
+export function prazoDoEstorno(estado: Estado): number {
+  return estado.config.prazoEstornoDias ?? CONFIG_PADRAO.prazoEstornoDias
+}
+
+/** O troco foi dado por esta loja, está no prazo e ainda não foi estornado? (É o que acende o botão "Estornar".) */
+export function podeEstornar(estado: Estado, lojaId: string, lancamentoId: string): boolean {
+  const l = estado.lancamentos.find((x) => x.id === lancamentoId)
+  if (!l || l.tipo !== 'cashback' || l.de !== contaCredito(lojaId)) return false
+  if (estornos(estado).some((e) => e.lancamentoId === lancamentoId)) return false
+  return diasEntre(l.em, estado.hoje) <= prazoDoEstorno(estado)
+}
+
+/**
+ * Tira de UMA conta do cliente até `valor` dos lotes de UM emissor que ainda valem (não vencidos), do mais novo para o
+ * mais velho, e põe no crédito da loja (que não vence). Devolve quanto tirou.
+ */
+function tirarDoEmissor(estado: Estado, conta: string, emissor: string, valor: number, para: string): number {
+  let restante = arredondar(valor)
+  let tirado = 0
+  if (restante <= 0) return 0
+  const lotes = estado.lotes
+    .filter((l) => l.conta === conta && l.emissor === emissor && (l.venceEm === null || l.venceEm >= estado.hoje))
+    // Mais novo primeiro; no mesmo dia, o lote criado por último (o id cresce a cada lote novo).
+    .sort((a, b) => b.criadoEm.localeCompare(a.criadoEm) || numeroDoId(b.id) - numeroDoId(a.id))
+  for (const lote of lotes) {
+    if (restante <= 0) break
+    const usado = Math.min(lote.valor, restante)
+    lote.valor = arredondar(lote.valor - usado)
+    restante = arredondar(restante - usado)
+    tirado = arredondar(tirado + usado)
+    estado.lotes.push({
+      id: novoId(estado, 'lote'),
+      conta: para,
+      valor: usado,
+      emissor,
+      venceEm: null,
+      criadoEm: estado.hoje,
+    })
+  }
+  estado.lotes = estado.lotes.filter((l) => l.valor > 0)
+  return tirado
+}
+
+/** O número depois das letras do id ("lote12" → 12): a ordem em que os lotes nasceram. */
+function numeroDoId(id: string): number {
+  return Number(id.replace(/\D+/g, '')) || 0
+}
+
+/** Um troco que a loja deu e que ainda está dentro do prazo do estorno (estornado ou não). */
+export interface TrocoDaLoja {
+  lancamento: Lancamento
+  clienteId: string
+  /** Quando já foi estornado, o registro do estorno. */
+  estorno?: Estorno
+  podeEstornar: boolean
+}
+
+/** Os trocos que esta loja deu dentro do prazo do estorno, do mais novo para o mais velho (é daqui que sai o botão). */
+export function trocosEstornaveis(estado: Estado, lojaId: string, limite = 30): TrocoDaLoja[] {
+  const prazo = prazoDoEstorno(estado)
+  return [...estado.lancamentos]
+    .reverse()
+    .filter((l) => l.tipo === 'cashback' && l.de === contaCredito(lojaId) && diasEntre(l.em, estado.hoje) <= prazo)
+    .slice(0, Math.max(1, Math.min(limite, 200)))
+    .map((l) => {
+      const estorno = estornos(estado).find((e) => e.lancamentoId === l.id)
+      return { lancamento: l, clienteId: l.para.split(':')[1], estorno, podeEstornar: estorno === undefined }
+    })
+}
+
+export interface ResultadoEstorno {
+  /** O lançamento "estorno" (`null` quando o cliente já tinha gastado tudo: não há o que mover). */
+  lancamento: Lancamento | null
+  devolvido: number
+  absorvido: number
+}
+
+/** Estorna o troco de uma compra devolvida. Uma vez só, dentro do prazo, com motivo, e só da loja que o deu. */
+export function estornarTroco(
+  estado: Estado,
+  lojaId: string,
+  lancamentoId: string,
+  motivo: string,
+  opcoes: { chave?: string } = {},
+): ResultadoEstorno {
+  // O toque duplo devolve o resultado de antes, mas SÓ para a loja que fez o estorno: a chave de outra loja cai na
+  // conferência de baixo, que recusa o troco que não é dela (o banco faz o mesmo, `cash.estornar_troco`).
+  const repetido = jaFeito(estado, opcoes.chave)
+  if (repetido) {
+    const e = estornos(estado).find((x) => x.estornoLancamentoId === repetido.id && x.lojaId === lojaId)
+    if (e) return { lancamento: repetido, devolvido: e.valorDevolvido, absorvido: e.valorAbsorvido }
+  }
+
+  const texto = motivo.trim()
+  if (texto.length < 3 || texto.length > 200) throw new ErroDeRegra('Escreva o motivo do estorno, de 3 a 200 letras.')
+
+  const loja = estado.lojas.find((l) => l.id === lojaId)
+  if (!loja) throw new ErroDeRegra('Loja não encontrada.')
+
+  const troco = estado.lancamentos.find((l) => l.id === lancamentoId)
+  if (!troco || troco.tipo !== 'cashback' || troco.de !== contaCredito(lojaId)) {
+    throw new ErroDeRegra(`Esse lançamento não é um ${MARCA.moeda} dado por esta loja.`)
+  }
+  if (estornos(estado).some((e) => e.lancamentoId === lancamentoId)) {
+    throw new ErroDeRegra(`Esse ${MARCA.moeda} já foi estornado.`)
+  }
+  const prazo = prazoDoEstorno(estado)
+  if (diasEntre(troco.em, estado.hoje) > prazo) {
+    throw new ErroDeRegra(`O estorno vale até ${prazo} dias depois do ${MARCA.moeda}. Fale com a administração.`)
+  }
+
+  // O cliente e o "pote" onde o troco caiu estão no nome da conta: 'cliente:<id>:acumulo' ou ':restrito:<loja>'.
+  const [, clienteId, pote] = troco.para.split(':')
+  const credito = contaCredito(lojaId)
+  let devolvido: number
+  if (pote === 'restrito') {
+    // O restrito só se gasta, nunca desce: o que ele ainda tem daquela compra está só ali.
+    devolvido = tirarDoEmissor(estado, troco.para, lojaId, troco.valor, credito)
+  } else {
+    // Primeiro o "juntando", depois o "liberado" (o que ele já desceu para gastar).
+    const juntando = tirarDoEmissor(estado, contaAcumulo(clienteId), lojaId, troco.valor, credito)
+    const liberado = tirarDoEmissor(estado, contaDisponivel(clienteId), lojaId, arredondar(troco.valor - juntando), credito)
+    devolvido = arredondar(juntando + liberado)
+  }
+  const absorvido = arredondar(troco.valor - devolvido)
+
+  let lancamento: Lancamento | null = null
+  if (devolvido > 0) {
+    lancamento = registrar(estado, {
+      chave: opcoes.chave,
+      tipo: 'estorno',
+      de: `cliente:${clienteId}`,
+      para: credito,
+      valor: devolvido,
+      valorCompra: troco.valorCompra,
+      descricao:
+        `${loja.nome}: compra de ${rs(troco.valorCompra ?? 0)} devolvida (${texto}). Voltaram ${tr(devolvido)} ao crédito da loja` +
+        (absorvido > 0 ? `; ${tr(absorvido)} o cliente já tinha gasto e a loja absorveu` : ''),
+    })
+  }
+  estornos(estado).push({
+    lancamentoId,
+    lojaId,
+    clienteId,
+    valorTroco: troco.valor,
+    valorDevolvido: devolvido,
+    valorAbsorvido: absorvido,
+    motivo: texto,
+    estornoLancamentoId: lancamento?.id,
+    em: estado.hoje,
+  })
+  conferirInvariante(estado)
+  return { lancamento, devolvido, absorvido }
 }
 
 /** Reciclar é de graça, de propósito: é o que mantém o cash girando na rede em vez de virar saque. */
@@ -675,6 +975,8 @@ export function estadoVazio(hoje: string, config: Config = CONFIG_PADRAO): Estad
     lotes: [],
     lancamentos: [],
     pagamentosPendentes: [],
+    pagamentosConfirmados: [],
+    estornos: [],
     custodia: 0,
     proximoId: 0,
   }

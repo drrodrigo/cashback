@@ -9,7 +9,7 @@
 
 import { describe, expect, it, vi } from 'vitest'
 import { desenharBalcao, type AcoesDoBalcao, type DadosDoBalcao } from './tela'
-import type { Cliente, MinhaLoja } from './estado'
+import type { Cliente, CompraConfirmada, MinhaLoja, TrocoEstornavel } from './estado'
 
 const LOJA: MinhaLoja = {
   loja_id: 'l1',
@@ -37,6 +37,10 @@ function acoes(sobre: Partial<AcoesDoBalcao> = {}): AcoesDoBalcao {
     lerCodigo: vi.fn(async () => undefined),
     darCashback: vi.fn(async () => undefined),
     cobrar: vi.fn(async () => undefined),
+    darTrocoDaCobranca: vi.fn(async () => undefined),
+    dispensarTroco: vi.fn(async () => undefined),
+    estornarTroco: vi.fn(async () => undefined),
+    abrirEstorno: vi.fn(),
     pedirSaque: vi.fn(async () => undefined),
     limparAtendimento: vi.fn(),
     escolher: vi.fn(),
@@ -53,6 +57,8 @@ function montar(sobre: Partial<DadosDoBalcao> = {}, a: AcoesDoBalcao = acoes()):
     cliente: null,
     modo: 'dar',
     cobrancas: [],
+    confirmadas: [],
+    trocosEstornaveis: [],
     extrato: [],
     camera: 'lendo',
     erro: null,
@@ -293,6 +299,37 @@ describe('as listas', () => {
   })
 })
 
+describe('D3: a loja que dá troco fixo por compra', () => {
+  const COM_FIXO = { ...LOJA, troco_fixo: 5, compra_minima_do_troco: 50 }
+
+  it('a prévia e o botão já somam o fixo, e a prévia diz quanto é do fixo', () => {
+    const t = montar({ loja: COM_FIXO, cliente: CLIENTE })
+    digitar(t, 'Valor da compra', '200')
+    expect(texto(t)).toContain('Ana do Clube ganha R$ 25,00 de troco nesta compra (inclui R$ 5,00 fixos da loja).')
+    expect(botoes(t).some((b) => b === 'Lançar R$ 25,00')).toBe(true)
+  })
+
+  it('compra abaixo do mínimo: só o percentual, sem a frase do fixo', () => {
+    const t = montar({ loja: COM_FIXO, cliente: CLIENTE })
+    digitar(t, 'Valor da compra', '40')
+    expect(texto(t)).toContain('Ana do Clube ganha R$ 4,00 de troco nesta compra.')
+    expect(texto(t)).not.toContain('fixos da loja')
+    expect(botoes(t).some((b) => b === 'Lançar R$ 4,00')).toBe(true)
+  })
+
+  it('o crédito da loja é conferido contra o total COM o fixo', () => {
+    const t = montar({ loja: { ...COM_FIXO, credito: 22 }, cliente: CLIENTE })
+    digitar(t, 'Valor da compra', '200') // 20 + 5 = 25 > 22
+    expect(texto(t)).toContain('Faltou crédito: a loja tem R$ 22,00 para dar')
+    expect(acharBotao(t, 'Lançar')!.disabled).toBe(true)
+  })
+
+  it('a regra da loja, na tela, fala do fixo', () => {
+    const t = montar({ loja: COM_FIXO, cliente: CLIENTE, modo: 'dar' })
+    expect(texto(t)).toContain('Mais R$ 5,00 de troco fixos em cada compra de R$ 50,00 ou mais.')
+  })
+})
+
 describe('a loja de desconto + troco (19/11)', () => {
   it('diz as duas coisas: o desconto no caixa e o troco', () => {
     const t = montar({ loja: { ...LOJA, desconto_no_caixa: 10 } })
@@ -309,5 +346,144 @@ describe('a loja de desconto + troco (19/11)', () => {
     const t = montar({ loja: LOJA, cliente: CLIENTE, modo: 'dar' })
     expect(texto(t)).toContain('Devolve 10% em troco a cada compra.')
     expect(texto(t)).not.toContain('desconto no caixa')
+  })
+})
+
+// --- D1 (0029): o troco é só sobre o que foi pago --------------------------------------------------------
+
+const CONFIRMADA: CompraConfirmada = {
+  id: 'p1',
+  cliente_id: 'c1',
+  cliente_nome: 'Ana do Clube',
+  valor_compra: 100,
+  valor_em_cash: 30,
+  valor_pago: 70,
+  confirmado_em: '2026-12-08T14:30:00Z',
+}
+
+describe('D1: a compra paga com troco, depois que o cliente confirma', () => {
+  it('aparece numa lista, com o que foi pago (100 - 30 = 70) e o troco que isso rende', () => {
+    const t = montar({ confirmadas: [CONFIRMADA] })
+    expect(texto(t)).toContain('Compras para dar o troco')
+    expect(texto(t)).toContain('usou R$ 30,00 de troco numa compra de R$ 100,00 e pagou R$ 70,00')
+    // 10% de 70 = 7: o botão diz o valor e NÃO tem campo para digitar.
+    expect(botoes(t)).toContain('Dar R$ 7,00 de troco')
+    expect(t.querySelector('.ca-confirmadas input')).toBeNull()
+  })
+
+  it('"Dar" chama a ação só com a cobrança (o valor pago é do banco); "Não dar troco" dispensa', () => {
+    const a = acoes()
+    const t = montar({ confirmadas: [CONFIRMADA] }, a)
+    acharBotao(t, 'Dar R$ 7,00')!.click()
+    expect(a.darTrocoDaCobranca).toHaveBeenCalledWith('p1')
+    acharBotao(t, 'Não dar troco')!.click()
+    expect(a.dispensarTroco).toHaveBeenCalledWith('p1')
+    expect(a.darCashback).not.toHaveBeenCalled()
+  })
+
+  it('sem crédito na loja: explica e não deixa dar', () => {
+    const t = montar({ confirmadas: [CONFIRMADA], loja: { ...LOJA, credito: 5 } })
+    expect(texto(t)).toContain('Faltou crédito: a loja tem R$ 5,00 para dar')
+    expect(acharBotao(t, 'Dar R$ 7,00')!.disabled).toBe(true)
+  })
+
+  it('sem compra esperando, a lista nem aparece', () => {
+    const t = montar({ confirmadas: [] })
+    expect(texto(t)).not.toContain('Compras para dar o troco')
+  })
+
+  // 🔴 O CASO COM CONFLITO: o mesmo cliente que acabou de usar troco volta a ser atendido. O banco recusa o valor
+  // digitado; a tela nem oferece o campo e manda para a lista.
+  it('o cliente com compra esperando troco NÃO ganha o campo de digitar o valor', () => {
+    const t = montar({ cliente: CLIENTE, confirmadas: [CONFIRMADA] })
+    expect(t.querySelector('input[aria-label="Valor da compra"]')).toBeNull()
+    expect(acharBotao(t, 'Lançar')).toBeUndefined()
+    expect(texto(t)).toContain('pagou parte da compra com troco')
+    expect(texto(t)).toContain('Compras para dar o troco')
+  })
+
+  it('e a compra de OUTRO cliente não trava este: ele segue com o campo normal', () => {
+    const t = montar({ cliente: CLIENTE, confirmadas: [{ ...CONFIRMADA, cliente_id: 'c2', cliente_nome: 'Beto' }] })
+    expect(t.querySelector('input[aria-label="Valor da compra"]')).toBeTruthy()
+  })
+
+  it('o modo Cobrar continua livre mesmo com troco esperando (cobrar não dá troco)', () => {
+    const t = montar({ cliente: CLIENTE, modo: 'cobrar', confirmadas: [CONFIRMADA] })
+    expect(t.querySelector('input[aria-label="Valor da compra"]')).toBeTruthy()
+    expect(t.querySelector('input[aria-label="Quanto em troco"]')).toBeTruthy()
+  })
+})
+
+// --- D2 (0030): o estorno do troco quando a compra é devolvida -------------------------------------------
+
+const TROCO: TrocoEstornavel = {
+  lancamento_id: 'l9',
+  em: '2026-12-08T10:00:00Z',
+  cliente_nome: 'Ana do Clube',
+  valor: 20,
+  valor_compra: 200,
+  pode_estornar: true,
+  estornado_em: null,
+  valor_devolvido: null,
+  valor_absorvido: null,
+  motivo: null,
+}
+
+describe('D2: compra devolvida, a loja estorna o troco', () => {
+  it('lista os trocos dos últimos 30 dias, cada um com o seu botão "Estornar"', () => {
+    const t = montar({ trocosEstornaveis: [TROCO, { ...TROCO, lancamento_id: 'l10', cliente_nome: 'Beto', valor: 5 }] })
+    expect(texto(t)).toContain('Compra devolvida? Estorne o troco')
+    expect(texto(t)).toContain('R$ 20,00 de troco numa compra de R$ 200,00')
+    expect(botoes(t).filter((b) => b === 'Estornar')).toHaveLength(2)
+  })
+
+  it('sem troco nenhum para estornar, o cartão nem aparece', () => {
+    expect(texto(montar({ trocosEstornaveis: [] }))).not.toContain('Compra devolvida?')
+  })
+
+  it('"Estornar" só abre o formulário daquele troco (ainda não mexe em dinheiro)', () => {
+    const a = acoes()
+    const t = montar({ trocosEstornaveis: [TROCO] }, a)
+    acharBotao(t, 'Estornar')!.click()
+    expect(a.abrirEstorno).toHaveBeenCalledWith('l9')
+    expect(a.estornarTroco).not.toHaveBeenCalled()
+  })
+
+  it('com o formulário aberto: pede o motivo e só estorna ao confirmar, mandando o motivo digitado', () => {
+    const a = acoes()
+    const t = montar({ trocosEstornaveis: [TROCO], estornoAberto: 'l9' }, a)
+    expect(t.querySelector('input[aria-label="Motivo do estorno"]')).toBeTruthy()
+    digitar(t, 'Motivo do estorno', 'produto com defeito')
+    acharBotao(t, 'Estornar R$ 20,00 de troco')!.click()
+    expect(a.estornarTroco).toHaveBeenCalledWith('l9', 'produto com defeito')
+    acharBotao(t, 'Voltar')!.click()
+    expect(a.abrirEstorno).toHaveBeenCalledWith(null)
+  })
+
+  it('o formulário aberto é só do troco escolhido: o outro continua com o botão simples', () => {
+    const t = montar({
+      trocosEstornaveis: [TROCO, { ...TROCO, lancamento_id: 'l10', cliente_nome: 'Beto' }],
+      estornoAberto: 'l9',
+    })
+    expect(t.querySelectorAll('input[aria-label="Motivo do estorno"]')).toHaveLength(1)
+    expect(botoes(t).filter((b) => b === 'Estornar')).toHaveLength(1)
+  })
+
+  it('o troco já estornado mostra o resultado e o motivo, e NÃO oferece estornar de novo', () => {
+    const t = montar({
+      trocosEstornaveis: [
+        { ...TROCO, pode_estornar: false, estornado_em: '2026-12-08', valor_devolvido: 15, valor_absorvido: 5, motivo: 'devolveu' },
+      ],
+      estornoAberto: 'l9',
+    })
+    expect(texto(t)).toContain('Estornado: Voltaram R$ 15,00 ao crédito da loja; R$ 5,00 o cliente já tinha gasto e a loja absorveu.')
+    expect(texto(t)).toContain('Motivo: devolveu.')
+    expect(botoes(t)).not.toContain('Estornar')
+    expect(t.querySelector('input[aria-label="Motivo do estorno"]')).toBeNull()
+  })
+
+  it('a tela não usa a palavra proibida (a marca mora num lugar só)', () => {
+    const t = montar({ trocosEstornaveis: [TROCO], estornoAberto: 'l9' })
+    expect(texto(t).toLowerCase()).not.toMatch(/cash/)
   })
 })

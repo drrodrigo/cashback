@@ -14,6 +14,7 @@ import { desenharAdmin, type AcoesDoAdmin, type DadosDoAdmin } from '../admin/te
 import { emReais, regraEmTexto } from '../admin/estado'
 import { extrairToken } from '../lib/token'
 import { ligarCamera, type EstadoDaCamera, type Leitor } from '../balcao/leitorQr'
+import { fraseDoEstorno } from '../balcao/estado'
 import { abrirFolhaDoQr, type Folha } from '../carteirinha/tela'
 import { abrirFolhaDeRecarga, type FolhaDeRecarga } from '../recarga/folha'
 import { rascunhoNovo } from '../loja/cadastro'
@@ -151,6 +152,9 @@ export function montarBalcao(onde: HTMLElement, repo: Repositorio, opcoes: Opcoe
     cliente: null,
     modo: 'dar',
     cobrancas: [],
+    confirmadas: [],
+    trocosEstornaveis: [],
+    estornoAberto: null,
     extrato: [],
     camera: opcoes.semCamera ? 'sem-camera' : 'ligando',
     erro: null,
@@ -234,6 +238,9 @@ export function montarBalcao(onde: HTMLElement, repo: Repositorio, opcoes: Opcoe
         dados.loja = null
         dados.cliente = null
         dados.cobrancas = []
+        dados.confirmadas = []
+        dados.trocosEstornaveis = []
+        dados.estornoAberto = null
         dados.extrato = []
         dados.logado = false
       }),
@@ -258,6 +265,32 @@ export function montarBalcao(onde: HTMLElement, repo: Repositorio, opcoes: Opcoe
         await carregar()
         void ligar()
       }),
+    darTrocoDaCobranca: (cobrancaId) =>
+      tentar(async () => {
+        const compra = dados.confirmadas.find((c) => c.id === cobrancaId)
+        // Sem valor: quem calcula o que foi pago (compra menos o troco usado) é o banco.
+        await repo.darTrocoDaCobranca(cobrancaId, null)
+        dados.recado = `${MARCA.nome}: ${MARCA.moeda} lançado para ${compra?.cliente_nome ?? 'o cliente'}, só sobre o que foi pago.`
+        await carregar()
+      }),
+    dispensarTroco: (cobrancaId) =>
+      tentar(async () => {
+        await repo.dispensarTroco(cobrancaId)
+        dados.recado = `Combinado: sem ${MARCA.moeda} nessa compra.`
+        await carregar()
+      }),
+    estornarTroco: (lancamentoId, motivo) =>
+      tentar(async () => {
+        const r = await repo.estornarTroco(lancamentoId, motivo)
+        dados.estornoAberto = null
+        dados.recado = `${MARCA.nome}: estorno feito. ${fraseDoEstorno(r.devolvido, r.absorvido)}.`
+        await carregar()
+      }),
+    abrirEstorno: (lancamentoId) => {
+      dados.estornoAberto = lancamentoId
+      dados.erro = null
+      pintar()
+    },
     pedirSaque: (valor) =>
       tentar(async () => {
         await repo.pedirSaque(valor)
@@ -316,6 +349,10 @@ export function montarBalcao(onde: HTMLElement, repo: Repositorio, opcoes: Opcoe
       }
       if (dados.loja) {
         dados.cobrancas = await repo.lerCobrancas().catch(() => [])
+        // D1: onde o banco ainda não tem a 0029, a lista vem vazia e o balcão segue como antes.
+        dados.confirmadas = await repo.lerConfirmadas().catch(() => [])
+        // D2: o mesmo cuidado (o banco sem a 0030 ainda não tem a lista dos trocos estornáveis).
+        dados.trocosEstornaveis = await repo.lerTrocosEstornaveis().catch(() => [])
         dados.extrato = await repo.lerExtratoDaLoja().catch(() => [])
       }
     } finally {
@@ -329,6 +366,30 @@ export function montarBalcao(onde: HTMLElement, repo: Repositorio, opcoes: Opcoe
     else void ligar()
   }
   document.addEventListener('visibilitychange', aoMudarVisibilidade)
+
+  /**
+   * D1: enquanto há cobrança esperando o cliente confirmar, o balcão olha de novo a cada 4 s, para o troco da compra
+   * aparecer sozinho quando ele confirma. Só repinta se mudou (repintar apaga o que o vendedor está digitando).
+   */
+  async function olharAsEsperas() {
+    if (!montado || !dados.loja || dados.ocupado || dados.cobrancas.length === 0) return
+    if (typeof document !== 'undefined' && document.hidden) return
+    try {
+      const [cobrancas, confirmadas] = await Promise.all([repo.lerCobrancas(), repo.lerConfirmadas()])
+      const ids = (xs: { id: string }[]) => xs.map((x) => x.id).join(',')
+      if (ids(cobrancas) === ids(dados.cobrancas) && ids(confirmadas) === ids(dados.confirmadas)) return
+      const novas = confirmadas.filter((c) => !dados.confirmadas.some((x) => x.id === c.id))
+      dados.cobrancas = cobrancas
+      dados.confirmadas = confirmadas
+      if (novas.length > 0) {
+        dados.recado = `${novas[0].cliente_nome} confirmou a cobrança. Dê o ${MARCA.moeda} da compra na lista "Compras para dar o ${MARCA.moeda}".`
+      }
+      pintar()
+    } catch {
+      /* a próxima volta tenta de novo */
+    }
+  }
+  const relogioDasEsperas = setInterval(() => void olharAsEsperas(), 4000)
 
   const recarregar = async () => {
     pintar()
@@ -348,6 +409,7 @@ export function montarBalcao(onde: HTMLElement, repo: Repositorio, opcoes: Opcoe
     lerCodigo,
     desmontar: () => {
       montado = false
+      clearInterval(relogioDasEsperas)
       folhaDaRecarga?.fechar()
       pararCamera()
       document.removeEventListener('visibilitychange', aoMudarVisibilidade)
@@ -443,12 +505,12 @@ export function montarAdmin(onde: HTMLElement, repo: Repositorio): Montada {
         await recarregarDados()
         dados.recado = `${nome} está no ${MARCA.nome}: ${regraEmTexto(troco, descontoNoCaixa)}. Agora registre o depósito dela.`
       }),
-    salvarRegras: (lojaId, troco, descontoNoCaixa) =>
+    salvarRegras: (lojaId, troco, descontoNoCaixa, trocoFixo, compraMinima) =>
       tentar(async () => {
-        await repo.salvarRegrasDaLoja(lojaId, troco, descontoNoCaixa)
+        await repo.salvarRegrasDaLoja(lojaId, troco, descontoNoCaixa, trocoFixo, compraMinima)
         const nome = dados.lojas.find((l) => l.loja_id === lojaId)?.nome ?? 'A loja'
         await recarregarDados()
-        dados.recado = `${nome}: ${regraEmTexto(troco, descontoNoCaixa)}. O balcão dela já mostra a regra nova.`
+        dados.recado = `${nome}: ${regraEmTexto(troco, descontoNoCaixa, trocoFixo, compraMinima)}. O balcão dela já mostra a regra nova.`
       }),
     prepararDeposito: (lojaId, valor) => {
       const loja = dados.lojas.find((l) => l.loja_id === lojaId)
