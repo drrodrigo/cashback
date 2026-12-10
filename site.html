@@ -32,6 +32,25 @@
     <link rel="icon" type="image/png" sizes="48x48" href="/icone-48.png" />
     <link rel="icon" type="image/png" sizes="192x192" href="/icone-192.png" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <!--
+      Google Analytics (10/12/2026): o código da conta dele, `G-L6448P151R`, ESCRITO no <head>
+      (é o que o Google lê sem rodar JavaScript), o mesmo dos outros sites da casa. No Google, a
+      visita deste site se separa pelo nome do site (hostname). Um carregador só: Analytics e Tag
+      Manager juntos contam cada visita em dobro. Só conta no endereço de verdade: o
+      localhost e as prévias da Vercel não viram visita. Só este site (o /inicio) é medido: a
+      conta da pessoa (a raiz do projeto, que o Clube repassa), o /app, o /balcao, o /admin, o
+      /beta e a demonstração do modelo ficam de fora (src/site/googleAnalytics.test.ts).
+    -->
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-L6448P151R"></script>
+    <script>
+      (function () {
+        if (!/^(www\.)?trocoprime\.com\.br$/.test(location.hostname)) return
+        window.dataLayer = window.dataLayer || []
+        window.gtag = function () { dataLayer.push(arguments) }
+        gtag('js', new Date())
+        gtag('config', 'G-L6448P151R')
+      })()
+    </script>
     <link rel="stylesheet" href="/src/site/site.css" />
   </head>
   <body>
