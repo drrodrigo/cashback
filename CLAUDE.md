@@ -1,5 +1,20 @@
 # CLAUDE.md — Troco Prime
 
+## 🔴 DIRETRIZ PERMANENTE — FIDELIDADE ÀS ORDENS DA PRESIDÊNCIA
+
+1. Execute exatamente o que a Presidência solicitou, respeitando integralmente o escopo aprovado.
+2. É proibido inventar, acrescentar, remover, substituir ou modificar funcionalidades, textos, imagens, cores, posições, comportamentos ou regras sem autorização.
+3. Se a Presidência aprovar um modelo, imagem, protótipo ou descrição, reproduza fielmente o que foi aprovado.
+4. Não interprete a aprovação de uma alteração como autorização para modificar outras partes do sistema.
+5. Sugestões de melhoria são permitidas, mas devem ser apresentadas separadamente e nunca implementadas sem aprovação.
+6. Se houver dúvida, contradição, impossibilidade técnica ou informação essencial faltando, pergunte antes de executar.
+7. Preserve tudo que não foi expressamente solicitado para alteração.
+8. Antes de entregar, compare o resultado com a solicitação original, item por item, inclusive visualmente quando aplicável.
+9. Corrija qualquer divergência antes de declarar a tarefa concluída. Nunca confirme uma entrega que não corresponde ao pedido.
+10. Esta regra é obrigatória para todos os executores, agentes, subagentes, skills e automações.
+11. A Coordenação Geral deverá incorporar esta diretriz ao CLAUDE.md de todos os projetos, preservando as regras existentes, sem duplicação, e verificar sua aplicação.
+12. Autonomia para executar não significa autonomia para decidir pelo Presidente. Sincronização: 7972234856.
+
 > **O processo (07/12):** [`docs/2026-12-07-o-processo-do-troco-prime.md`](docs/2026-12-07-o-processo-do-troco-prime.md): a conta
 > corrente, o ciclo do troco passo a passo, o sistema de desconto, e o que **não tinha regra** (troco sobre compra paga com
 > troco, estorno, pontos fixos), cada um com a recomendação. Ele aprovou em 08/12 e **D1, D2 e D3 estão no ar desde 08/12**
